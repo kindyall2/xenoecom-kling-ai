@@ -9,6 +9,7 @@ import json
 import time
 import urllib.request
 import urllib.error
+from datetime import datetime, timezone, timedelta
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://zcydimrutzdajwcbcrzh.supabase.co")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpjeWRpbXJ1dHpkYWp3Y2JjcnpoIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDg0MjA0OCwiZXhwIjoyMTEwNDE4MDQ4fQ.Uv2Znb5Qef8KPMkR4iwF4398pofmzkvdnW5aj1llYss")
@@ -519,5 +520,96 @@ def get_admin_videos(limit=40):
     rows = c.fetchall()
     conn.close()
     return [{"username": r[0], "prompt": r[1], "videoUrl": r[2], "cost": r[3], "time": r[4]} for r in rows]
+
+def _parse_vn_day(created_at_str):
+    if not created_at_str:
+        return None
+    s = str(created_at_str).strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        dt_vn = dt.astimezone(timezone(timedelta(hours=7)))
+        return dt_vn.strftime("%Y-%m-%d")
+    except Exception:
+        return s[:10] if len(s) >= 10 else None
+
+def get_admin_daily_report():
+    vn_tz = timezone(timedelta(hours=7))
+    now_vn = datetime.now(vn_tz)
+    today_str = now_vn.strftime("%Y-%m-%d")
+    yesterday_str = (now_vn - timedelta(days=1)).strftime("%Y-%m-%d")
+
+    rows = []
+    if is_supabase_enabled():
+        try:
+            rows = s_req_all("user_videos?select=cost,status,provider,created_at&order=id.desc")
+        except Exception as e:
+            print("[DB] Supabase get_admin_daily_report error:", e)
+    else:
+        conn = get_sqlite()
+        c = conn.cursor()
+        c.execute("SELECT cost, status, created_at FROM user_videos ORDER BY id DESC")
+        rows = [{"cost": r[0], "status": r[1], "provider": "kling", "created_at": r[2]} for r in c.fetchall()]
+        conn.close()
+
+    by_day = {}
+
+    def ensure_day(d_key):
+        if d_key not in by_day:
+            by_day[d_key] = {
+                "date": d_key,
+                "successCount": 0,
+                "failedCount": 0,
+                "processingCount": 0,
+                "revenue": 0,
+                "apiCost": 0,
+                "profit": 0,
+                "isToday": (d_key == today_str),
+                "isClosed": (d_key < today_str),
+            }
+        return by_day[d_key]
+
+    ensure_day(today_str)
+    ensure_day(yesterday_str)
+
+    for r in rows:
+        d_key = _parse_vn_day(r.get("created_at"))
+        if not d_key:
+            continue
+        item = ensure_day(d_key)
+        status = (r.get("status") or "").lower()
+        cost = int(r.get("cost") or 0)
+        provider = (r.get("provider") or "kling").lower()
+
+        if status == "success":
+            item["successCount"] += 1
+            item["revenue"] += cost
+            # Klinggiare gốc = 50% giá thu khách; Grok/Veo dùng key CinAI riêng = 0đ ví Klinggiare
+            api_fee = 0 if provider == "grok" else (cost // 2)
+            item["apiCost"] += api_fee
+            item["profit"] += (cost - api_fee)
+        elif status == "failed":
+            item["failedCount"] += 1
+        else:
+            item["processingCount"] += 1
+
+    sorted_days = sorted(by_day.values(), key=lambda x: x["date"], reverse=True)
+    total = {
+        "successCount": sum(d["successCount"] for d in sorted_days),
+        "failedCount": sum(d["failedCount"] for d in sorted_days),
+        "processingCount": sum(d["processingCount"] for d in sorted_days),
+        "revenue": sum(d["revenue"] for d in sorted_days),
+        "apiCost": sum(d["apiCost"] for d in sorted_days),
+        "profit": sum(d["profit"] for d in sorted_days),
+    }
+
+    return {
+        "today": by_day[today_str],
+        "yesterday": by_day[yesterday_str],
+        "total": total,
+        "days": sorted_days,
+        "serverTimeVn": now_vn.strftime("%d/%m/%Y %H:%M"),
+    }
 
 init_db()
