@@ -127,6 +127,88 @@
 
       </div>
 
+      <!-- BÁO CÁO DOANH THU · CHI PHÍ API · LỜI / LỖ THEO NGÀY (CHỐT SAU 00H GIỜ VN) -->
+      <div class="glass-card rounded-2xl p-5 border border-emerald-500/25 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-400"></i> Thống Kê Doanh Thu &amp; Lời / Lỗ Theo Ngày
+            </h2>
+            <p class="text-xs text-gray-400">Tự động tổng hợp theo giờ Việt Nam (UTC+7) — cứ qua <b class="text-emerald-300">00:00</b> sẽ tự chốt sổ ngày cũ và mở ngày mới</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="dailyServerTime" class="text-[11px] text-gray-400 font-mono bg-gray-900 px-2.5 py-1 rounded-lg border border-gray-800">Đang tải...</span>
+            <button onclick="loadDailyReport()" class="p-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 transition" title="Cập nhật báo cáo ngày">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 Khối tóm tắt nhanh: Hôm nay / Hôm qua (Đã chốt 00h) / Tổng cộng -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="rounded-xl bg-blue-500/10 border border-blue-500/25 p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-blue-300">Hôm Nay (Đang chạy)</span>
+              <span id="todayDateLabel" class="text-[10px] font-mono text-blue-200/80">--/--/----</span>
+            </div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>Video thành công:</span><b id="todayVideos" class="text-white">0</b></div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>Thu của khách:</span><b id="todayRevenue" class="text-sky-300">0 đ</b></div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>API bị trừ:</span><b id="todayApiCost" class="text-amber-300">0 đ</b></div>
+            <div class="pt-1 border-t border-blue-500/20 text-xs flex justify-between">
+              <span class="font-semibold text-gray-200">Lợi nhuận hôm nay:</span>
+              <b id="todayProfit" class="text-emerald-400 text-sm">+0 đ</b>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-emerald-300">Hôm Qua (Đã chốt 00h)</span>
+              <span id="yesterdayDateLabel" class="text-[10px] font-mono text-emerald-200/80">--/--/----</span>
+            </div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>Video thành công:</span><b id="yesterdayVideos" class="text-white">0</b></div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>Thu của khách:</span><b id="yesterdayRevenue" class="text-sky-300">0 đ</b></div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>API bị trừ:</span><b id="yesterdayApiCost" class="text-amber-300">0 đ</b></div>
+            <div class="pt-1 border-t border-emerald-500/20 text-xs flex justify-between">
+              <span class="font-semibold text-gray-200">Lợi nhuận hôm qua:</span>
+              <b id="yesterdayProfit" class="text-emerald-400 text-sm">+0 đ</b>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-purple-500/10 border border-purple-500/25 p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-purple-300">Tổng Cộng Tất Cả</span>
+              <span class="text-[10px] font-mono text-purple-200/80">Toàn thời gian</span>
+            </div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>Tổng video thành công:</span><b id="allTimeVideos" class="text-white">0</b></div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>Tổng thu khách:</span><b id="allTimeRevenue" class="text-sky-300">0 đ</b></div>
+            <div class="text-xs text-gray-300 flex justify-between"><span>Tổng API bị trừ:</span><b id="allTimeApiCost" class="text-amber-300">0 đ</b></div>
+            <div class="pt-1 border-t border-purple-500/20 text-xs flex justify-between">
+              <span class="font-semibold text-gray-200">Tổng lợi nhuận ròng:</span>
+              <b id="allTimeProfit" class="text-emerald-400 text-sm">+0 đ</b>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bảng chi tiết từng ngày -->
+        <div class="overflow-x-auto max-h-72 overflow-y-auto rounded-xl border border-gray-800">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-gray-900/95 text-gray-400 uppercase text-[10px] tracking-wider sticky top-0 border-b border-gray-800">
+              <tr>
+                <th class="py-2.5 px-4">Ngày</th>
+                <th class="py-2.5 px-4">Trạng Thái</th>
+                <th class="py-2.5 px-4 text-right">Video Thành Công</th>
+                <th class="py-2.5 px-4 text-right">Thu Của Khách</th>
+                <th class="py-2.5 px-4 text-right">API Bị Trừ</th>
+                <th class="py-2.5 px-4 text-right">Lời / Lỗ</th>
+              </tr>
+            </thead>
+            <tbody id="dailyReportTableBody" class="divide-y divide-gray-800/60 text-gray-300">
+              <tr><td colspan="6" class="text-center py-6 text-gray-500">Đang tổng hợp thống kê theo ngày...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- BẢNG QUẢN LÝ KHÁCH HÀNG & NẠP TIỀN -->
       <div class="glass-card rounded-2xl p-5 border border-gray-800">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -378,8 +460,93 @@
 
         // Kho API Key Grok
         loadGrokKeys();
+
+        // Báo cáo doanh thu / lời lỗ theo ngày
+        loadDailyReport();
       } catch (err) {
         console.error('Lỗi tải dữ liệu admin:', err);
+      }
+    }
+
+    function formatVnDate(ymd) {
+      if (!ymd || ymd.length < 10) return ymd || '--';
+      const [y, m, d] = ymd.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function formatMoney(v) {
+      return Number(v || 0).toLocaleString('vi-VN') + ' đ';
+    }
+
+    function formatProfitHtml(v) {
+      const n = Number(v || 0);
+      const cls = n >= 0 ? 'text-emerald-400' : 'text-red-400';
+      const sign = n > 0 ? '+' : '';
+      return `<span class="font-bold ${cls}">${sign}${n.toLocaleString('vi-VN')} đ</span>`;
+    }
+
+    async function loadDailyReport() {
+      const token = localStorage.getItem('xenoecom_admin_token');
+      if (!token) return;
+      try {
+        const res = await fetch('/api/admin/daily-report', { headers: { 'X-Admin-Token': token } });
+        const data = await res.json();
+        if (!data.success) return;
+
+        if (data.serverTimeVn) {
+          document.getElementById('dailyServerTime').textContent = 'Giờ VN: ' + data.serverTimeVn;
+        }
+
+        const t = data.today || {};
+        document.getElementById('todayDateLabel').textContent = formatVnDate(t.date);
+        document.getElementById('todayVideos').textContent = (t.successCount || 0).toLocaleString('vi-VN') + ' video';
+        document.getElementById('todayRevenue').textContent = formatMoney(t.revenue);
+        document.getElementById('todayApiCost').textContent = formatMoney(t.apiCost);
+        document.getElementById('todayProfit').innerHTML = formatProfitHtml(t.profit);
+
+        const y = data.yesterday || {};
+        document.getElementById('yesterdayDateLabel').textContent = formatVnDate(y.date);
+        document.getElementById('yesterdayVideos').textContent = (y.successCount || 0).toLocaleString('vi-VN') + ' video';
+        document.getElementById('yesterdayRevenue').textContent = formatMoney(y.revenue);
+        document.getElementById('yesterdayApiCost').textContent = formatMoney(y.apiCost);
+        document.getElementById('yesterdayProfit').innerHTML = formatProfitHtml(y.profit);
+
+        const all = data.total || {};
+        document.getElementById('allTimeVideos').textContent = (all.successCount || 0).toLocaleString('vi-VN') + ' video';
+        document.getElementById('allTimeRevenue').textContent = formatMoney(all.revenue);
+        document.getElementById('allTimeApiCost').textContent = formatMoney(all.apiCost);
+        document.getElementById('allTimeProfit').innerHTML = formatProfitHtml(all.profit);
+
+        const tbody = document.getElementById('dailyReportTableBody');
+        const days = data.days || [];
+        if (days.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-gray-500">Chưa có dữ liệu thống kê</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = days.map(d => {
+          const statusBadge = d.isToday
+            ? '<span class="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 text-[10px] font-semibold">Hôm nay · Đang chạy</span>'
+            : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-semibold">Đã chốt sau 00h</span>';
+          const extraNote = (d.failedCount || d.processingCount)
+            ? `<div class="text-[10px] text-gray-500">${d.failedCount ? d.failedCount + ' lỗi' : ''}${d.failedCount && d.processingCount ? ' · ' : ''}${d.processingCount ? d.processingCount + ' đang chạy' : ''}</div>`
+            : '';
+          return `
+            <tr class="hover:bg-gray-800/40 transition ${d.isToday ? 'bg-blue-500/5' : ''}">
+              <td class="py-2.5 px-4 font-semibold text-white font-mono">${formatVnDate(d.date)}</td>
+              <td class="py-2.5 px-4">${statusBadge}</td>
+              <td class="py-2.5 px-4 text-right">
+                <div class="font-bold text-white">${(d.successCount || 0).toLocaleString('vi-VN')}</div>
+                ${extraNote}
+              </td>
+              <td class="py-2.5 px-4 text-right font-semibold text-sky-300">${formatMoney(d.revenue)}</td>
+              <td class="py-2.5 px-4 text-right font-semibold text-amber-300">${formatMoney(d.apiCost)}</td>
+              <td class="py-2.5 px-4 text-right">${formatProfitHtml(d.profit)}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (e) {
+        console.error('Lỗi tải báo cáo ngày:', e);
       }
     }
 
