@@ -275,6 +275,18 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(500, {"success": False, "error": str(e)})
             return
         
+        # API ADMIN: Báo cáo doanh thu / chi phí API / lời lỗ theo ngày (chốt sau 00:00 giờ VN)
+        if path == "/api/admin/daily-report":
+            if not self.is_admin_authenticated():
+                self.send_json(401, {"success": False, "error": "Yêu cầu quyền Quản trị viên!"})
+                return
+            try:
+                report = db.get_admin_daily_report()
+                self.send_json(200, {"success": True, **report})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+        
         # API: Lấy thông tin tài khoản hiện tại
         if path == "/api/auth/me":
             user = self.get_authenticated_user()
