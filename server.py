@@ -1017,7 +1017,83 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(500, {"success": False, "error": str(e)})
             return
 
-        # API: Tải ảnh/video lên Klinggiare (Dùng cơ chế 3 bước Presigned R2 chuẩn như trang chủ Klinggiare)
+        # API: Bước 1 Upload thẳng từ trình duyệt lên Cloudflare R2 (không tốn băng thông Render)
+        if path == "/api/upload-init":
+            body = self.rfile.read(content_length)
+            try:
+                req_data = json.loads(body.decode("utf-8"))
+                filename = (req_data.get("filename") or "upload.jpg").strip()
+                raw_ct = (req_data.get("contentType") or "").strip().lower()
+                size_bytes = int(req_data.get("sizeBytes") or 0)
+                ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+                allowed = ("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime", "video/webm")
+                if raw_ct in allowed:
+                    mime = raw_ct
+                elif ext in ("jpg", "jpeg"):
+                    mime = "image/jpeg"
+                elif ext == "png":
+                    mime = "image/png"
+                elif ext == "webp":
+                    mime = "image/webp"
+                elif ext == "gif":
+                    mime = "image/gif"
+                elif ext == "mov":
+                    mime = "video/quicktime"
+                elif ext == "webm":
+                    mime = "video/webm"
+                elif ext in ("mp4", "m4v", "3gp"):
+                    mime = "video/mp4"
+                else:
+                    mime = "video/mp4" if "video" in raw_ct else "image/jpeg"
+
+                init_payload = {
+                    "files": [{
+                        "filename": filename,
+                        "contentType": mime,
+                        "sizeBytes": size_bytes
+                    }]
+                }
+                req1 = urllib.request.Request(
+                    f"{API_BASE}/api/v1/ext/batches/uploads/init",
+                    data=json.dumps(init_payload).encode("utf-8"),
+                    headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                )
+                with urllib.request.urlopen(req1, timeout=30) as res1:
+                    init_data = json.loads(res1.read().decode("utf-8"))
+                    item = init_data["items"][0]
+                self.send_json(200, {"success": True, "item": item})
+            except urllib.error.HTTPError as e:
+                err_text = e.read().decode("utf-8", errors="ignore")
+                self.send_json(e.code, {"success": False, "error": err_text})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
+        # API: Bước 3 Xác nhận hoàn tất upload thẳng lên R2 (~100 bytes)
+        if path == "/api/upload-complete":
+            body = self.rfile.read(content_length)
+            try:
+                req_data = json.loads(body.decode("utf-8"))
+                object_key = (req_data.get("objectKey") or "").strip()
+                if not object_key:
+                    raise ValueError("Thiếu objectKey")
+                comp_payload = {"items": [{"objectKey": object_key}]}
+                req3 = urllib.request.Request(
+                    f"{API_BASE}/api/v1/ext/batches/uploads/complete",
+                    data=json.dumps(comp_payload).encode("utf-8"),
+                    headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                )
+                with urllib.request.urlopen(req3, timeout=30) as res3:
+                    upload_res = json.loads(res3.read().decode("utf-8"))
+                self.send_json(200, {"success": True, "data": upload_res})
+            except urllib.error.HTTPError as e:
+                err_text = e.read().decode("utf-8", errors="ignore")
+                self.send_json(e.code, {"success": False, "error": err_text})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
+        # API: Tải ảnh/video lên Klinggiare (Fallback qua server nếu trình duyệt bị chặn R2 trực tiếp)
         if path == "/api/upload-image":
             content_type = self.headers.get("Content-Type", "")
             body = self.rfile.read(content_length)
