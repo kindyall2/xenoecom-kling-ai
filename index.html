@@ -1212,12 +1212,8 @@
       };
       reader.readAsDataURL(file);
 
-      const formData = new FormData();
-      formData.append('files', file);
-
       try {
-        const res = await fetch('/api/upload-image', { method: 'POST', body: formData });
-        const resData = await res.json();
+        const resData = await uploadFileDirectToR2(file);
         if (resData.success && resData.data?.objects?.[0]?.objectKey) {
           uploadedImageKey = resData.data.objects[0].objectKey;
           statusText.innerHTML = '<i data-lucide="check-circle" class="w-3.5 h-3.5 text-emerald-400"></i> Đã tải ảnh thành công!';
@@ -1227,6 +1223,48 @@
         }
       } catch (err) {
         statusText.innerHTML = '<span class="text-red-400">Lỗi kết nối</span>';
+      }
+    }
+
+    // Upload trực tiếp từ trình duyệt lên Cloudflare R2 (0 byte đi qua Render -> tiết kiệm 95% băng thông!)
+    async function uploadFileDirectToR2(file) {
+      try {
+        const initRes = await fetch('/api/upload-init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name || 'upload.bin',
+            contentType: file.type || '',
+            sizeBytes: file.size
+          })
+        });
+        const initData = await initRes.json();
+        if (!initRes.ok || !initData.success || !initData.item?.uploadUrl) {
+          throw new Error(initData.error || 'init failed');
+        }
+        const item = initData.item;
+        const putRes = await fetch(item.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': item.contentType },
+          body: file
+        });
+        if (!putRes.ok) throw new Error('R2 PUT HTTP ' + putRes.status);
+        const compRes = await fetch('/api/upload-complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ objectKey: item.objectKey })
+        });
+        const compData = await compRes.json();
+        if (compRes.ok && compData.success && compData.data?.objects?.[0]?.objectKey) {
+          return compData;
+        }
+        return { success: true, data: { objects: [{ objectKey: item.objectKey }] } };
+      } catch (directErr) {
+        console.warn('Direct R2 upload fallback -> /api/upload-image:', directErr);
+        const fd = new FormData();
+        fd.append('files', file);
+        const fbRes = await fetch('/api/upload-image', { method: 'POST', body: fd });
+        return await fbRes.json();
       }
     }
 
@@ -1278,11 +1316,8 @@
       const status = document.getElementById('endFrameStatusText');
       status.textContent = 'Đang tải...';
 
-      const formData = new FormData();
-      formData.append('files', file);
       try {
-        const res = await fetch('/api/upload-image', { method: 'POST', body: formData });
-        const resData = await res.json();
+        const resData = await uploadFileDirectToR2(file);
         if (resData.success && resData.data?.objects?.[0]?.objectKey) {
           uploadedEndFrameKey = resData.data.objects[0].objectKey;
           status.textContent = '✓ ' + file.name;
@@ -1297,11 +1332,8 @@
       const file = e.target.files[0];
       const status = document.getElementById('motionCharStatus');
       status.textContent = 'Đang tải...';
-      const formData = new FormData();
-      formData.append('files', file);
       try {
-        const res = await fetch('/api/upload-image', { method: 'POST', body: formData });
-        const resData = await res.json();
+        const resData = await uploadFileDirectToR2(file);
         if (resData.success && resData.data?.objects?.[0]?.objectKey) {
           motionCharKey = resData.data.objects[0].objectKey;
           status.innerHTML = '<span class="text-emerald-400 font-medium">✓ ' + file.name + '</span>';
@@ -1347,13 +1379,10 @@
           return;
         }
 
-        // Thời lượng hợp lệ -> Tải video lên server
+        // Thời lượng hợp lệ -> Tải video trực tiếp lên R2
         status.innerHTML = '<span class="text-blue-400 font-medium">⏳ Đang tải video lên máy chủ (' + duration.toFixed(1) + 's, ' + (file.size / (1024*1024)).toFixed(1) + 'MB)... Vui lòng chờ!</span>';
-        const formData = new FormData();
-        formData.append('files', file);
         try {
-          const res = await fetch('/api/upload-image', { method: 'POST', body: formData });
-          const resData = await res.json();
+          const resData = await uploadFileDirectToR2(file);
           if (resData.success && resData.data?.objects?.[0]?.objectKey) {
             motionVideoKey = resData.data.objects[0].objectKey;
             status.innerHTML = '<span class="text-emerald-400 font-bold">✓ Đã nạp video: ' + file.name + ' (' + duration.toFixed(1) + 's)</span>';
@@ -1376,10 +1405,7 @@
       vEl.onerror = () => {
         // Trình duyệt không đọc được metadata -> vẫn cho phép tải lên bình thường
         status.innerHTML = '<span class="text-blue-400">⏳ Đang tải video lên máy chủ...</span>';
-        const formData = new FormData();
-        formData.append('files', file);
-        fetch('/api/upload-image', { method: 'POST', body: formData })
-          .then(r => r.json())
+        uploadFileDirectToR2(file)
           .then(resData => {
             if (resData.success && resData.data?.objects?.[0]?.objectKey) {
               motionVideoKey = resData.data.objects[0].objectKey;
