@@ -1135,11 +1135,14 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
         self.send_json(404, {"error": "Not Found"})
 
+class MultiThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
 def run():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(("", PORT), KlingHandler) as httpd:
-        print(f"🚀 XENOECOM KLING AI WEB SERVER DANG CHAY TAI:")
+    with MultiThreadedHTTPServer(("", PORT), KlingHandler) as httpd:
+        print(f"🚀 XENOECOM KLING AI WEB SERVER (MULTI-THREADED) DANG CHAY TAI:")
         print(f"👉 http://localhost:{PORT}")
         try:
             httpd.serve_forever()
