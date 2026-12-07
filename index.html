@@ -132,7 +132,7 @@
                   <i data-lucide="upload-cloud" class="w-5 h-5"></i>
                 </div>
                 <p class="text-xs font-medium text-gray-200">Nhấp để chọn ảnh hoặc kéo thả vào đây</p>
-                <p class="text-[11px] text-gray-500">Hỗ trợ JPG, PNG, WEBP</p>
+                <p class="text-[11px] text-gray-500">Hỗ trợ JPG, PNG, WEBP · Hoặc để trống chỉ nhập câu lệnh (Prompt)</p>
               </div>
 
               <div id="imagePreviewContainer" class="hidden relative inline-block">
@@ -1436,8 +1436,13 @@
           return;
         }
       } else if (currentMode === 'image') {
-        if (!uploadedImageKey) {
-          alert('Vui lòng chọn ảnh trước khi tạo video!');
+        const selModel = document.getElementById('modelSelect').value;
+        if (!uploadedImageKey && !prompt) {
+          alert('Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) trước khi tạo video!');
+          return;
+        }
+        if (!uploadedImageKey && selModel === '2.1') {
+          alert('Model Kling 2.1 bắt buộc phải có ảnh gốc. Để tạo video chỉ từ câu lệnh (Prompt), vui lòng chọn Kling 4.0 Flash, 4.0 Pro, 3.0 hoặc 2.6!');
           return;
         }
         if (!prompt) prompt = "Nhân vật và cảnh vật chuyển động mượt mà, sống động";
@@ -1575,7 +1580,7 @@
       };
 
       if (currentMode === 'image') {
-        payload.imageKeys = [uploadedImageKey];
+        if (uploadedImageKey) payload.imageKeys = [uploadedImageKey];
         if (uploadedEndFrameKey) payload.endFrameKey = uploadedEndFrameKey;
       } else if (currentMode === 'motion') {
         payload.imageKeys = [motionCharKey];
