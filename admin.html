@@ -327,29 +327,39 @@
       </button>
 
       <div class="text-center mb-4">
-        <div class="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-400 mx-auto flex items-center justify-center mb-2">
+        <div id="modalIconWrap" class="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-400 mx-auto flex items-center justify-center mb-2">
           <i data-lucide="plus-circle" class="w-5 h-5"></i>
         </div>
-        <h3 class="text-sm font-bold text-white">Nạp / Cộng Tiền Cho Khách</h3>
+        <h3 id="modalTitle" class="text-sm font-bold text-white">Nạp / Cộng Tiền Cho Khách</h3>
         <p class="text-xs text-gray-400">Tài khoản: <span id="modalUsername" class="text-blue-400 font-bold"></span></p>
+      </div>
+
+      <!-- Chuyển nhanh chế độ Cộng / Trừ -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gray-900 border border-gray-800 mb-3.5">
+        <button type="button" id="btnModeAdd" onclick="setAdjustAction('add')" class="py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white transition">
+          + Cộng Tiền
+        </button>
+        <button type="button" id="btnModeSub" onclick="setAdjustAction('subtract')" class="py-1.5 rounded-lg text-xs font-bold text-gray-400 hover:text-white transition">
+          - Trừ Tiền
+        </button>
       </div>
 
       <form onsubmit="handleAdjustSubmit(event)" class="space-y-3.5">
         <div>
           <label class="block text-xs font-semibold text-gray-400 mb-1">Số tiền (VNĐ)</label>
-          <input type="number" id="adjustAmount" required min="1000" step="1000" placeholder="Ví dụ: 50000" class="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-sm text-emerald-400 font-bold focus:outline-none focus:border-emerald-500">
+          <input type="number" id="adjustAmount" required min="100" step="100" placeholder="Ví dụ: 50000" class="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-sm text-emerald-400 font-bold focus:outline-none focus:border-emerald-500">
         </div>
 
         <!-- Mẫu tiền nhanh -->
         <div class="grid grid-cols-3 gap-2">
           <button type="button" onclick="setQuickAmount(20000)" class="py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 font-medium transition">
-            +20.000 đ
+            20.000 đ
           </button>
           <button type="button" onclick="setQuickAmount(50000)" class="py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 font-medium transition">
-            +50.000 đ
+            50.000 đ
           </button>
           <button type="button" onclick="setQuickAmount(100000)" class="py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 font-medium transition">
-            +100.000 đ
+            100.000 đ
           </button>
         </div>
 
@@ -357,7 +367,7 @@
           <button type="button" onclick="closeBalanceModal()" class="flex-1 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-semibold transition">
             Hủy
           </button>
-          <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg transition">
+          <button type="submit" id="btnConfirmAdjust" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg transition">
             Xác Nhận Cộng
           </button>
         </div>
@@ -664,9 +674,14 @@
           <td class="py-3 px-4 text-center text-gray-300 font-semibold">${u.videoCount || 0}</td>
           <td class="py-3 px-4 text-gray-500 text-[11px]">${u.created_at || 'Mới tạo'}</td>
           <td class="py-3 px-4 text-center">
-            <button onclick="openBalanceModal(${u.id}, '${u.username}')" class="px-3 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-xs font-semibold flex items-center justify-center gap-1 mx-auto transition">
-              <i data-lucide="plus" class="w-3 h-3"></i> Cộng Tiền
-            </button>
+            <div class="flex items-center justify-center gap-1.5">
+              <button onclick="openBalanceModal(${u.id}, '${u.username}', 'add')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1 transition">
+                <i data-lucide="plus" class="w-3 h-3"></i> Cộng
+              </button>
+              <button onclick="openBalanceModal(${u.id}, '${u.username}', 'subtract')" class="px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 text-xs font-semibold flex items-center gap-1 transition">
+                <i data-lucide="minus" class="w-3 h-3"></i> Trừ
+              </button>
+            </div>
           </td>
         </tr>
       `).join('');
@@ -679,11 +694,46 @@
       renderUserTable(filtered);
     }
 
-    // Modal nạp tiền cho khách
-    function openBalanceModal(userId, username) {
+    // Modal cộng / trừ tiền cho khách
+    let adjustAction = 'add';
+
+    function setAdjustAction(action) {
+      adjustAction = action === 'subtract' ? 'subtract' : 'add';
+      const isSub = adjustAction === 'subtract';
+      const iconWrap = document.getElementById('modalIconWrap');
+      const titleEl = document.getElementById('modalTitle');
+      const inputEl = document.getElementById('adjustAmount');
+      const btnAdd = document.getElementById('btnModeAdd');
+      const btnSub = document.getElementById('btnModeSub');
+      const btnConfirm = document.getElementById('btnConfirmAdjust');
+
+      if (isSub) {
+        iconWrap.className = 'w-10 h-10 rounded-full bg-red-500/10 text-red-400 mx-auto flex items-center justify-center mb-2';
+        iconWrap.innerHTML = '<i data-lucide="minus-circle" class="w-5 h-5"></i>';
+        titleEl.textContent = 'Trừ Tiền Tài Khoản Khách';
+        inputEl.className = 'w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-sm text-red-400 font-bold focus:outline-none focus:border-red-500';
+        btnAdd.className = 'py-1.5 rounded-lg text-xs font-bold text-gray-400 hover:text-white transition';
+        btnSub.className = 'py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white transition';
+        btnConfirm.className = 'flex-1 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-lg transition';
+        btnConfirm.textContent = 'Xác Nhận Trừ';
+      } else {
+        iconWrap.className = 'w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-400 mx-auto flex items-center justify-center mb-2';
+        iconWrap.innerHTML = '<i data-lucide="plus-circle" class="w-5 h-5"></i>';
+        titleEl.textContent = 'Nạp / Cộng Tiền Cho Khách';
+        inputEl.className = 'w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-sm text-emerald-400 font-bold focus:outline-none focus:border-emerald-500';
+        btnAdd.className = 'py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white transition';
+        btnSub.className = 'py-1.5 rounded-lg text-xs font-bold text-gray-400 hover:text-white transition';
+        btnConfirm.className = 'flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg transition';
+        btnConfirm.textContent = 'Xác Nhận Cộng';
+      }
+      lucide.createIcons();
+    }
+
+    function openBalanceModal(userId, username, action = 'add') {
       selectedUserId = userId;
       document.getElementById('modalUsername').textContent = username;
       document.getElementById('adjustAmount').value = '50000';
+      setAdjustAction(action);
       document.getElementById('balanceModal').classList.remove('hidden');
     }
 
@@ -701,7 +751,7 @@
       const amt = Number(document.getElementById('adjustAmount').value);
       const token = localStorage.getItem('xenoecom_admin_token');
 
-      if (!selectedUserId || !amt) return;
+      if (!selectedUserId || !amt || amt <= 0) return;
 
       try {
         const res = await fetch('/api/admin/users/adjust-balance', {
@@ -710,15 +760,16 @@
             'Content-Type': 'application/json',
             'X-Admin-Token': token
           },
-          body: JSON.stringify({ userId: selectedUserId, amount: amt, action: 'add' })
+          body: JSON.stringify({ userId: selectedUserId, amount: amt, action: adjustAction })
         });
         const data = await res.json();
         if (data.success) {
-          alert('Đã cộng thành công ' + amt.toLocaleString('vi-VN') + ' đ cho khách hàng!');
+          const verb = adjustAction === 'subtract' ? 'trừ' : 'cộng';
+          alert('Đã ' + verb + ' thành công ' + amt.toLocaleString('vi-VN') + ' đ cho khách hàng!');
           closeBalanceModal();
           loadAdminData();
         } else {
-          alert('Lỗi: ' + (data.error || 'Không thể cộng tiền'));
+          alert('Lỗi: ' + (data.error || 'Không thể cập nhật số dư'));
         }
       } catch (err) {
         alert('Lỗi kết nối máy chủ!');
