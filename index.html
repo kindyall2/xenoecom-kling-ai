@@ -106,16 +106,17 @@
         
         <div class="glass-card rounded-2xl p-5 shadow-xl">
           
-          <!-- 2 Tab Chế độ chính (Tạm ẩn Grok Video & Veo 3) -->
-          <div class="grid grid-cols-2 p-1 bg-gray-900/90 rounded-xl mb-4 border border-gray-800 gap-1">
+          <!-- 3 Tab Chế độ chính (Grok Video nằm giữa Ảnh Sang Video và Motion Control) -->
+          <div class="grid grid-cols-3 p-1 bg-gray-900/90 rounded-xl mb-4 border border-gray-800 gap-1">
             <button id="tabImage" onclick="switchMode('image')" class="py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-blue-600 text-white shadow">
               <i data-lucide="image" class="w-3.5 h-3.5"></i> Ảnh Sang Video
             </button>
+            <button id="tabGrok" onclick="switchMode('grok')" class="py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white">
+              <span class="flex items-center gap-1"><i data-lucide="zap" class="w-3.5 h-3.5 text-purple-400"></i> Grok Video</span>
+              <span class="text-[9px] font-normal opacity-80">Tạo video siêu nhanh</span>
+            </button>
             <button id="tabMotion" onclick="switchMode('motion')" class="py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white">
               <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i> Motion Control
-            </button>
-            <button id="tabGrok" onclick="switchMode('grok')" style="display:none" class="hidden py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white">
-              <i data-lucide="zap" class="w-3.5 h-3.5 text-purple-400"></i> Grok Video
             </button>
             <button id="tabVeo" onclick="switchMode('veo')" style="display:none" class="hidden py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white">
               <i data-lucide="sparkles" class="w-3.5 h-3.5 text-teal-400"></i> Veo 3
@@ -182,13 +183,13 @@
             </div>
           </div>
 
-          <!-- GROK VIDEO (10s 500đ / 15s 750đ · 1080p) -->
+          <!-- GROK VIDEO (10s 500đ / 15s 700đ) -->
           <div id="grokArea" class="hidden mb-4 space-y-3">
             <div class="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200 flex items-center justify-between gap-2">
               <span class="flex items-center gap-1.5 font-semibold">
-                <i data-lucide="zap" class="w-4 h-4 text-purple-400 shrink-0"></i> Grok Video · Siêu Nét 1080p Full HD
+                <i data-lucide="zap" class="w-4 h-4 text-purple-400 shrink-0"></i> Grok Video · Tạo video siêu nhanh
               </span>
-              <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">10s (500đ) · 15s (750đ)</span>
+              <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">10s (500đ) · 15s (700đ)</span>
             </div>
 
             <div id="grokDropZone" onclick="document.getElementById('grokFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-purple-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
@@ -198,7 +199,7 @@
                   <i data-lucide="image-plus" class="w-5 h-5"></i>
                 </div>
                 <p class="text-xs font-medium text-gray-200">Nhấp để chọn ảnh đầu vào cho Grok Video</p>
-                <p class="text-[11px] text-gray-500">Hỗ trợ JPG, PNG, WEBP · Xuất video 1080p sắc nét</p>
+                <p class="text-[11px] text-gray-500">Hỗ trợ JPG, PNG, WEBP · Hoặc để trống chỉ nhập câu lệnh (Prompt)</p>
               </div>
               <div id="grokImagePreviewContainer" class="hidden relative inline-block">
                 <img id="grokImagePreview" src="" alt="Preview" class="max-h-36 rounded-lg shadow border border-gray-700 mx-auto object-cover">
@@ -280,15 +281,15 @@
           <!-- CÀI ĐẶT GROK VIDEO (NẰM DƯỚI Ô NHẬP PROMPT) -->
           <div id="grokSettingsSection" class="hidden space-y-4 pt-3 border-t border-gray-800">
             <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
-              <label class="block text-xs font-semibold text-purple-300 mb-2">1. Chọn Thời Lượng Grok Video (1080p)</label>
+              <label class="block text-xs font-semibold text-purple-300 mb-2">1. Chọn Thời Lượng Grok Video</label>
               <div class="grid grid-cols-2 gap-3">
-                <button type="button" onclick="setGrokDuration(10)" id="grokDur10" class="py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
+                <button type="button" onclick="setGrokDuration(10)" id="grokDur10" class="py-2.5 rounded-xl border border-purple-500 bg-purple-500/15 text-purple-300 text-xs font-semibold flex flex-col items-center justify-center transition">
                   <span>⏱️ 10 Giây</span>
                   <span class="text-[11px] text-amber-400 font-bold mt-0.5">500 đ</span>
                 </button>
-                <button type="button" onclick="setGrokDuration(15)" id="grokDur15" class="py-2.5 rounded-xl border border-purple-500 bg-purple-500/15 text-purple-300 text-xs font-semibold flex flex-col items-center justify-center transition">
+                <button type="button" onclick="setGrokDuration(15)" id="grokDur15" class="py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
                   <span>⚡ 15 Giây</span>
-                  <span class="text-[11px] text-amber-400 font-bold mt-0.5">750 đ</span>
+                  <span class="text-[11px] text-amber-400 font-bold mt-0.5">700 đ</span>
                 </button>
               </div>
             </div>
@@ -296,17 +297,17 @@
             <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
               <label class="block text-xs font-semibold text-blue-300 mb-2">2. Chọn Tỉ Lệ Khung Hình</label>
               <div class="grid grid-cols-3 gap-2.5">
-                <button type="button" onclick="setGrokRatio('16:9')" id="grokRatio169" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
-                  <span>16:9</span>
-                  <span class="text-[10px] text-gray-400">Ngang</span>
+                <button type="button" onclick="setGrokRatio('auto')" id="grokRatioAuto" class="py-2 rounded-xl border border-blue-500 bg-blue-500/15 text-blue-300 text-xs font-semibold flex flex-col items-center justify-center transition">
+                  <span>Auto</span>
+                  <span id="grokAutoSubLabel" class="text-[10px] text-gray-300">Theo ảnh gốc</span>
                 </button>
-                <button type="button" onclick="setGrokRatio('9:16')" id="grokRatio916" class="py-2 rounded-xl border border-blue-500 bg-blue-500/15 text-blue-300 text-xs font-semibold flex flex-col items-center justify-center transition">
+                <button type="button" onclick="setGrokRatio('9:16')" id="grokRatio916" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
                   <span>9:16</span>
                   <span class="text-[10px] text-gray-400">TikTok/Dọc</span>
                 </button>
-                <button type="button" onclick="setGrokRatio('1:1')" id="grokRatio11" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
-                  <span>1:1</span>
-                  <span class="text-[10px] text-gray-400">Vuông</span>
+                <button type="button" onclick="setGrokRatio('16:9')" id="grokRatio169" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
+                  <span>16:9</span>
+                  <span class="text-[10px] text-gray-400">Ngang</span>
                 </button>
               </div>
             </div>
@@ -834,8 +835,9 @@
     }
 
     let grokImageUrl = null;
-    let grokAspectRatio = '9:16';
-    let grokDuration = 15;
+    let grokAspectRatio = 'auto';
+    let grokDetectedRatio = '9:16';
+    let grokDuration = 10;
     let veoImageUrl = null;
     let veoEndImageUrl = null;
     let veoAspectRatio = '9:16';
@@ -856,9 +858,10 @@
       const promptSec = document.getElementById('promptSection');
       const generalSettings = document.getElementById('generalSettingsSection');
 
-      [tabImage, tabMotion, tabGrok, tabVeo].forEach(t => {
+      [tabImage, tabMotion, tabVeo].forEach(t => {
         if (t) t.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white';
       });
+      if (tabGrok) tabGrok.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white';
 
       if (mode === 'image') {
         if (tabImage) tabImage.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-blue-600 text-white shadow';
@@ -881,7 +884,7 @@
         promptSec.classList.add('hidden');
         generalSettings.classList.add('hidden');
       } else if (mode === 'grok') {
-        if (tabGrok) tabGrok.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-purple-600 text-white shadow';
+        if (tabGrok) tabGrok.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition bg-purple-600 text-white shadow';
         imageArea.classList.add('hidden');
         motionArea.classList.add('hidden');
         if (grokArea) grokArea.classList.remove('hidden');
@@ -1005,8 +1008,8 @@
 
     function setGrokRatio(ratio) {
       grokAspectRatio = ratio;
-      ['9:16', '16:9', '1:1'].forEach(r => {
-        const id = r === '16:9' ? 'grokRatio169' : (r === '9:16' ? 'grokRatio916' : 'grokRatio11');
+      ['auto', '9:16', '16:9'].forEach(r => {
+        const id = r === 'auto' ? 'grokRatioAuto' : (r === '9:16' ? 'grokRatio916' : 'grokRatio169');
         const el = document.getElementById(id);
         if (!el) return;
         if (r === ratio) {
@@ -1017,6 +1020,25 @@
       });
     }
 
+    function detectClosestGrokRatio(w, h) {
+      if (!w || !h) return '9:16';
+      const r = w / h;
+      const candidates = [
+        ['9:16', 9 / 16],
+        ['2:3', 2 / 3],
+        ['1:1', 1.0],
+        ['3:2', 3 / 2],
+        ['16:9', 16 / 9]
+      ];
+      let best = '9:16';
+      let minDiff = Infinity;
+      for (const [label, val] of candidates) {
+        const d = Math.abs(r - val);
+        if (d < minDiff) { minDiff = d; best = label; }
+      }
+      return best;
+    }
+
     async function handleGrokImageSelect(e) {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -1025,7 +1047,13 @@
       const previewImg = document.getElementById('grokImagePreview');
       const statusText = document.getElementById('grokUploadStatusText');
 
-      previewImg.src = URL.createObjectURL(file);
+      const objUrl = URL.createObjectURL(file);
+      previewImg.onload = () => {
+        grokDetectedRatio = detectClosestGrokRatio(previewImg.naturalWidth, previewImg.naturalHeight);
+        const sub = document.getElementById('grokAutoSubLabel');
+        if (sub) sub.textContent = 'Tự chọn: ' + grokDetectedRatio;
+      };
+      previewImg.src = objUrl;
       placeholder.classList.add('hidden');
       previewBox.classList.remove('hidden');
       statusText.className = 'text-xs text-purple-300 mt-1 font-medium';
@@ -1040,7 +1068,7 @@
         if (data.success && data.url) {
           grokImageUrl = data.url;
           statusText.className = 'text-xs text-emerald-400 mt-1 font-medium';
-          statusText.textContent = '✓ Đã tải ảnh thành công!';
+          statusText.textContent = '✓ Đã tải ảnh thành công! (Auto: ' + grokDetectedRatio + ')';
         } else {
           statusText.className = 'text-xs text-red-400 mt-1 font-medium';
           statusText.textContent = '❌ Lỗi tải ảnh: ' + (data.error || 'Thử lại');
@@ -1054,6 +1082,9 @@
     function removeGrokImage(e) {
       if (e) e.stopPropagation();
       grokImageUrl = null;
+      grokDetectedRatio = '9:16';
+      const sub = document.getElementById('grokAutoSubLabel');
+      if (sub) sub.textContent = 'Theo ảnh gốc';
       document.getElementById('grokFileInput').value = '';
       document.getElementById('grokImagePreviewContainer').classList.add('hidden');
       document.getElementById('grokUploadPlaceholder').classList.remove('hidden');
@@ -1141,11 +1172,11 @@
       }
     }
 
-    // Giá bán cho khách (Nhân đôi lợi nhuận / Grok 10s = 500đ, 15s = 750đ / Veo 3 10s = 500đ)
+    // Giá bán cho khách (Nhân đôi lợi nhuận / Grok 10s = 500đ, 15s = 700đ / Veo 3 10s = 500đ)
     function calculatePrice() {
       const priceEl = document.getElementById('priceEstimate');
       if (currentMode === 'grok') {
-        priceEl.textContent = (grokDuration === 10 ? 500 : 750).toLocaleString('vi-VN') + ' đ';
+        priceEl.textContent = (grokDuration === 10 ? 500 : 700).toLocaleString('vi-VN') + ' đ';
         return;
       }
       if (currentMode === 'veo') {
@@ -1439,11 +1470,14 @@
         }
         prompt = "Nhân vật chuyển động theo video mẫu";
       } else if (currentMode === 'grok') {
-        if (!grokImageUrl) {
-          alert('Vui lòng tải lên 1 ảnh đầu vào cho Grok Video (chờ báo Đã tải ảnh thành công)!');
+        if (!grokImageUrl && !prompt) {
+          alert('Vui lòng chọn ảnh hoặc nhập câu lệnh (Prompt) cho Grok Video!');
           return;
         }
-        if (!prompt) prompt = "Chuyển động tự nhiên, mượt mà, chất lượng điện ảnh 1080p sắc nét";
+        if (!prompt) prompt = "Chuyển động tự nhiên, mượt mà, sắc nét";
+        const effectiveRatio = grokAspectRatio === 'auto'
+          ? (grokImageUrl ? grokDetectedRatio : '9:16')
+          : grokAspectRatio;
         const token = localStorage.getItem('xenoecom_auth_token');
         setUIGenerating(true);
         try {
@@ -1455,15 +1489,15 @@
             },
             body: JSON.stringify({
               prompt: prompt,
-              imageUrl: grokImageUrl,
-              aspectRatio: grokAspectRatio,
+              imageUrl: grokImageUrl || '',
+              aspectRatio: effectiveRatio,
               duration: grokDuration
             })
           });
           const data = await res.json();
           if (data.success && data.callId) {
-            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Grok Video ' + grokDuration + 's (1080p)!';
-            document.getElementById('loadingStepDesc').textContent = 'Mã lệnh: ' + data.callId;
+            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Grok Video ' + grokDuration + 's!';
+            document.getElementById('loadingStepDesc').textContent = 'Tỉ lệ: ' + effectiveRatio + ' · Mã lệnh: ' + data.callId;
             if (data.remainingBalance !== undefined) {
               currentUser.balance = data.remainingBalance;
               document.getElementById('userBalanceText').textContent = Number(data.remainingBalance).toLocaleString('vi-VN') + ' đ';
@@ -1477,10 +1511,10 @@
             if (genBtnText) genBtnText.textContent = '➕ Tạo Thêm Video Khác Ngay';
             if (hintBox) hintBox.classList.remove('hidden');
             resetCreationInputs();
-          openCreateMoreModal();
+            openCreateMoreModal();
           } else {
             if (data.error === 'INSUFFICIENT_BALANCE') {
-              alert(data.message || 'Số dư không đủ! Lượt Grok Video 15s cần 750 đ.');
+              alert(data.message || ('Số dư không đủ! Lượt Grok Video ' + grokDuration + 's cần ' + (grokDuration === 10 ? 500 : 700) + ' đ.'));
               openDepositModal();
             } else {
               alert('Không thể tạo Grok Video: ' + (data.message || data.error || 'Lỗi không xác định'));
