@@ -393,7 +393,7 @@ def add_grok_keys(raw_keys):
             if len(k) < 8 or k in exist_set or k in seen:
                 continue
             seen.add(k)
-            to_insert.append({"api_key": k, "status": "active", "note": "Sẵn sàng (15 credits)"})
+            to_insert.append({"api_key": k, "status": "active", "note": "Sẵn sàng (cinai.tv)"})
         if to_insert:
             try:
                 s_req("grok_api_keys", method="POST", data=to_insert)
