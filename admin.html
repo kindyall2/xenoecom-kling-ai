@@ -253,32 +253,35 @@
         </div>
       </div>
 
-      <!-- KHO API KEY GROK VIDEO (15 CREDITS / KEY - TỰ ĐỘNG BỎ SAU 1 LƯỢT) -->
+      <!-- KHO API KEY GROK VIDEO (CINAI.TV · TỰ XOAY & TỰ XOÁ KEY HẾT CREDIT) -->
       <div class="glass-card rounded-2xl p-5 border border-purple-500/30 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-bold text-white flex items-center gap-2">
-              <i data-lucide="key" class="w-4 h-4 text-purple-400"></i> Kho API Key Grok Video (15s · 1080p · 750đ)
+              <i data-lucide="key" class="w-4 h-4 text-purple-400"></i> Kho API Key Grok Video (CinAI.tv · 10s 500đ / 15s 700đ)
             </h2>
-            <p class="text-xs text-gray-400">Mỗi video tiêu hết 15 credits ➔ Hệ thống tự động loại bỏ key vừa dùng và chuyển sang key tiếp theo</p>
+            <p class="text-xs text-gray-400">1 key dùng nhiều video liên tiếp ➔ Khi key hết credit hoặc lỗi, hệ thống <b class="text-purple-300">tự động xoá key đó</b> và xoay ngay sang key kế tiếp</p>
           </div>
-          <div class="flex items-center gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
               Còn sẵn: <span id="grokActiveCount">0</span> key
             </span>
             <span class="px-3 py-1 rounded-full bg-gray-800 text-gray-400 border border-gray-700 font-semibold">
-              Đã dùng/Bỏ: <span id="grokUsedCount">0</span>
+              Đã bỏ: <span id="grokUsedCount">0</span>
             </span>
+            <button type="button" id="btnCheckPruneGrok" onclick="checkAndPruneGrokKeys()" class="px-3 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 font-semibold transition">
+              Kiểm tra &amp; tự xoá key hết
+            </button>
             <button type="button" onclick="clearUsedGrokKeys()" class="px-3 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 font-semibold transition">
-              Dọn key đã bỏ
+              Dọn key lỗi
             </button>
           </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div class="lg:col-span-5 space-y-2">
-            <label class="block text-xs font-semibold text-gray-300">Dán hàng loạt API Key mới (mỗi dòng 1 key)</label>
-            <textarea id="grokKeysInput" rows="4" placeholder="Dán danh sách API Key CinAI vào đây...&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"></textarea>
+            <label class="block text-xs font-semibold text-gray-300">Dán hàng loạt API Key mới (cinai_sk_... mỗi dòng 1 key)</label>
+            <textarea id="grokKeysInput" rows="4" placeholder="Dán danh sách API Key cinai_sk_... vào đây...&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"></textarea>
             <button type="button" onclick="addGrokKeysSubmit()" class="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-lg transition">
               + Nạp Key Vào Kho Đám Mây
             </button>
@@ -654,6 +657,31 @@
         const data = await res.json();
         if (data.success) renderGrokKeys(data);
       } catch (e) {}
+    }
+
+    async function checkAndPruneGrokKeys() {
+      const btn = document.getElementById('btnCheckPruneGrok');
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang kiểm tra...'; }
+      const token = localStorage.getItem('xenoecom_admin_token');
+      try {
+        const res = await fetch('/api/admin/grok-keys/check-prune', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderGrokKeys(data);
+          alert(`Đã kiểm tra ${data.checked} key:\n• Còn sống: ${data.activeCount} key (Tổng ${Number(data.totalCredits || 0).toLocaleString('vi-VN')} credits)\n• Đã tự động xoá: ${data.removed} key hết credit/lỗi`);
+        } else {
+          alert('Lỗi kiểm tra key: ' + (data.error || 'Không xác định'));
+        }
+      } catch (e) {
+        alert('Lỗi kết nối máy chủ khi kiểm tra key!');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+      }
     }
 
     function renderUserTable(users) {
