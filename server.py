@@ -15,10 +15,14 @@ import hashlib
 import time
 import re
 import base64
+import threading
 import urllib.parse
 import mimetypes
 from concurrent.futures import ThreadPoolExecutor
 import db
+
+GROK_RR_LOCK = threading.Lock()
+GROK_RR_INDEX = 0
 
 PORT = int(os.environ.get("PORT", 8080))
 API_BASE = "https://klinggiare.com"
@@ -939,6 +943,14 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         "error": "Kho máy chủ Grok Video tạm thời hết key khả dụng. Vui lòng liên hệ Admin nạp thêm!"
                     })
                     return
+
+                # Xoay vòng (Round-Robin) qua tất cả key trong kho để mỗi video chạy 1 key riêng biệt,
+                # tránh dồn nhiều video vào chung 1 key gây lỗi parallel limit (chờ quá 12 phút) trên cinai.tv!
+                global GROK_RR_INDEX
+                with GROK_RR_LOCK:
+                    start_idx = GROK_RR_INDEX % len(candidates)
+                    GROK_RR_INDEX += 1
+                candidates = candidates[start_idx:] + candidates[:start_idx]
 
                 # Trừ tiền khách trước
                 new_balance = db.adjust_user_balance(user["id"], -cost)
