@@ -814,8 +814,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         cli = CinaiTvMcpClient(kval)
                         info = cli.whoami()
                         bal = extract_cinai_tv_credits(info)
-                        # Dưới 30 credits không đủ tạo kể cả video 10s -> tự xoá luôn
-                        if bal is not None and bal < 30:
+                        # Grok 10s tốn 60 credits, 15s tốn 90 credits -> dưới 60 credits không đủ tạo video nào nữa -> tự xoá luôn
+                        if bal is not None and bal < 60:
                             db.delete_grok_key(kid)
                             return ("removed", 0.0)
                         bal_txt = str(int(bal)) if (bal is not None and bal.is_integer()) else (str(bal) if bal is not None else "?")
@@ -942,7 +942,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
                 # Trừ tiền khách trước
                 new_balance = db.adjust_user_balance(user["id"], -cost)
-                min_credits_needed = 30 if grok_duration == 10 else 45
+                # Giá thực tế trên cinai.tv: Grok 10s = 60 credits, Grok 15s = 90 credits
+                min_credits_needed = 60 if grok_duration == 10 else 90
 
                 last_err = "Không thể tạo Grok Video lúc này"
                 for k in candidates:
@@ -952,12 +953,13 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         info = cli.whoami()
                         bal = extract_cinai_tv_credits(info)
                         if bal is not None and bal < min_credits_needed:
-                            if bal < 30:
-                                # Không đủ tạo cả video 10s -> tự xoá hẳn key khỏi kho
+                            if bal < 60:
+                                # Dưới 60 credits không đủ tạo cả video 10s -> tự xoá hẳn key khỏi kho
                                 db.delete_grok_key(k["id"])
                             else:
+                                # Còn 60..89 credits: giữ lại cho video 10s, bỏ qua khi khách tạo 15s
                                 bal_txt = str(int(bal)) if bal.is_integer() else str(bal)
-                                db.mark_grok_key_status(k["id"], "active", f"Còn {bal_txt} credits")
+                                db.mark_grok_key_status(k["id"], "active", f"Còn {bal_txt} credits (chỉ đủ 10s)")
                             last_err = f"Key chỉ còn {bal} credits -> đang tự chuyển sang key kế tiếp"
                             continue
 
@@ -971,16 +973,17 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         if not job_id:
                             raise RuntimeError(f"Không nhận được mã tác vụ từ Grok: {gen_res}")
 
-                        # Lớp 2: Đợi 4 giây kiểm tra estimate_cost từ cinai.tv — nếu thiếu credit thì tự xoá key & xoay ngay sang key khác!
-                        time.sleep(4)
+                        # Lớp 2: Đợi 5 giây kiểm tra estimate_cost từ cinai.tv — nếu thiếu credit thì tự xoá/xoay ngay sang key khác!
+                        time.sleep(5)
                         try:
                             st_check = cli.get_job(job_id)
                             cst = str(st_check.get("status") or st_check.get("state") or "").lower()
                             if cst in ("failed", "error", "canceled", "cancelled"):
                                 err_msg = str(st_check.get("error") or st_check.get("message") or st_check)
                                 if is_cinai_key_exhausted_error(err_msg) or "estimate_cost" in err_msg.lower():
-                                    db.delete_grok_key(k["id"])
-                                    last_err = f"Key không đủ credit ({err_msg}) -> đã tự xoá & xoay key"
+                                    if bal is None or bal < 60 or grok_duration == 10:
+                                        db.delete_grok_key(k["id"])
+                                    last_err = f"Key không đủ credit ({err_msg}) -> đã tự xoay key"
                                     continue
                                 raise RuntimeError(err_msg)
                         except RuntimeError:
@@ -988,7 +991,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         except Exception:
                             pass
 
-                        # Cập nhật số dư còn lại vào ghi chú key nếu có
+                        # Cập nhật số dư còn lại (nếu sau lượt này còn < 60 credits thì đánh dấu gọn)
                         if bal is not None:
                             est_left = max(0, int(bal - min_credits_needed))
                             db.mark_grok_key_status(k["id"], "active", f"Còn ~{est_left} credits")
