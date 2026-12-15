@@ -632,7 +632,7 @@
     lucide.createIcons();
 
     let currentUser = null;
-    let currentMode = 'image';
+    let currentMode = 'grok';
     let currentDuration = 5;
     let currentAspectRatio = '16:9';
     let uploadedImageKey = null;
@@ -2009,12 +2009,12 @@
       }
     }
 
-    // Khởi chạy khi vào web
+    // Khởi chạy khi vào web (Mặc định đề xuất Grok Video trước)
     checkAuth();
     checkSystemStatus();
     setInterval(checkSystemStatus, 30000);
     renderHistory();
-    onModelChange();
+    switchMode('grok');
   </script>
 </body>
 </html>
