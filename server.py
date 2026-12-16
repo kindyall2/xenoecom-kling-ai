@@ -188,6 +188,20 @@ def is_cinai_key_exhausted_error(err_str):
     return any(w in low for w in ("credit", "insufficient", "balance", "budget", "quota", "402", "401", "403", "unauthorized", "invalid api key", "forbidden"))
 
 
+def auto_hide_grok_if_empty():
+    """Tự động ẩn tab Grok Video (và chuyển tab mặc định về Ảnh Sang Video nếu đang chọn Grok) khi kho hết sạch key active."""
+    try:
+        if not db.get_active_grok_keys():
+            cfg = db.get_site_config()
+            if cfg.get("showGrok", True):
+                new_tab = "image" if cfg.get("defaultTab") == "grok" else cfg.get("defaultTab", "image")
+                db.save_site_config(default_tab=new_tab, show_grok=False)
+                return True
+    except Exception as e:
+        print("[GROK] auto_hide_grok_if_empty error:", e)
+    return False
+
+
 def extract_cinai_tv_video_url(job):
     if not isinstance(job, dict):
         return ""
@@ -484,6 +498,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
         # API PUBLIC: Lấy cấu hình giao diện Web (Tab mặc định & Bật/Tắt Grok Video)
         if path == "/api/site-config":
+            auto_hide_grok_if_empty()
             cfg = db.get_site_config()
             self.send_json(200, {"success": True, **cfg})
             return
@@ -801,6 +816,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     db.clear_used_grok_keys()
                 elif data.get("id"):
                     db.delete_grok_key(int(data["id"]))
+                auto_hide_grok_if_empty()
                 summary = db.get_grok_keys_summary()
                 self.send_json(200, {"success": True, **summary})
             except Exception as e:
@@ -860,6 +876,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             else:
                                 total_credits += cr
 
+                auto_hide_grok_if_empty()
                 summary = db.get_grok_keys_summary()
                 self.send_json(200, {
                     "success": True,
@@ -961,9 +978,10 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
                 candidates = db.get_active_grok_keys()
                 if not candidates:
+                    auto_hide_grok_if_empty()
                     self.send_json(503, {
                         "success": False,
-                        "error": "Kho máy chủ Grok Video tạm thời hết key khả dụng. Vui lòng liên hệ Admin nạp thêm!"
+                        "error": "Kho máy chủ Grok Video tạm thời hết key khả dụng (hệ thống đã tự ẩn tab Grok). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
                     })
                     return
 
@@ -1048,7 +1066,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         last_err = err_s
                         break
 
-                # Hoàn tiền ngay nếu không tạo được video
+                # Hoàn tiền ngay nếu không tạo được video + tự ẩn tab Grok nếu đã hết sạch key active
+                auto_hide_grok_if_empty()
                 db.adjust_user_balance(user["id"], cost)
                 self.send_json(500, {"success": False, "error": str(last_err)})
             except Exception as e:
@@ -1139,7 +1158,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         last_err = (cdata.get("error") if isinstance(cdata, dict) else None) or f"Lỗi máy chủ Veo 3 (HTTP {st_code})"
                         break
 
-                # Hoàn tiền ngay nếu không tạo được video
+                # Hoàn tiền ngay nếu không tạo được video + tự ẩn tab Grok nếu đã hết sạch key active
+                auto_hide_grok_if_empty()
                 db.adjust_user_balance(user["id"], cost)
                 self.send_json(500, {"success": False, "error": str(last_err)})
             except Exception as e:
