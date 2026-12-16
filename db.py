@@ -366,7 +366,7 @@ def update_grok_video_failed(call_id):
 def get_grok_keys_summary():
     if is_supabase_enabled():
         try:
-            rows = s_req("grok_api_keys?select=id,api_key,status,note,created_at&order=id.asc") or []
+            rows = s_req("grok_api_keys?status=neq.config&select=id,api_key,status,note,created_at&order=id.asc") or []
             active_count = sum(1 for r in rows if r.get("status") == "active")
             used_count = sum(1 for r in rows if r.get("status") != "active")
             keys = [{
@@ -436,6 +436,43 @@ def clear_used_grok_keys():
         except Exception as e:
             print("[DB] Supabase clear_used_grok_keys error:", e)
     return False
+
+# 5c. Cấu hình giao diện Web (Tab mặc định & Bật/Tắt Grok Video — lưu vĩnh viễn trên Supabase)
+def get_site_config():
+    cfg = {"defaultTab": "image", "showGrok": True}
+    if is_supabase_enabled():
+        try:
+            rows = s_req("grok_api_keys?api_key=eq.__SITE_CONFIG__&select=id,note&limit=1") or []
+            if rows and rows[0].get("note"):
+                saved = json.loads(rows[0]["note"])
+                if saved.get("defaultTab") in ("image", "grok", "motion"):
+                    cfg["defaultTab"] = saved["defaultTab"]
+                if "showGrok" in saved:
+                    cfg["showGrok"] = bool(saved["showGrok"])
+        except Exception as e:
+            print("[DB] Supabase get_site_config error:", e)
+    if not cfg["showGrok"] and cfg["defaultTab"] == "grok":
+        cfg["defaultTab"] = "image"
+    return cfg
+
+def save_site_config(default_tab="image", show_grok=True):
+    if default_tab not in ("image", "grok", "motion"):
+        default_tab = "image"
+    show_grok = bool(show_grok)
+    if not show_grok and default_tab == "grok":
+        default_tab = "image"
+    cfg = {"defaultTab": default_tab, "showGrok": show_grok}
+    if is_supabase_enabled():
+        try:
+            rows = s_req("grok_api_keys?api_key=eq.__SITE_CONFIG__&select=id&limit=1") or []
+            note_str = json.dumps(cfg)
+            if rows:
+                s_req(f"grok_api_keys?id=eq.{rows[0]['id']}", method="PATCH", data={"status": "config", "note": note_str})
+            else:
+                s_req("grok_api_keys", method="POST", data={"api_key": "__SITE_CONFIG__", "status": "config", "note": note_str})
+        except Exception as e:
+            print("[DB] Supabase save_site_config error:", e)
+    return cfg
 
 # 6. Các hàm dành cho Admin
 def get_admin_stats():
