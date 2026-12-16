@@ -15,6 +15,8 @@ import hashlib
 import time
 import re
 import base64
+import random
+import string
 import threading
 import urllib.parse
 import mimetypes
@@ -23,6 +25,7 @@ import db
 
 GROK_RR_LOCK = threading.Lock()
 GROK_RR_INDEX = 0
+GIFT_LOCK = threading.Lock()
 
 PORT = int(os.environ.get("PORT", 8080))
 API_BASE = "https://klinggiare.com"
@@ -503,6 +506,14 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json(200, {"success": True, **cfg})
             return
 
+        # API ADMIN: Lấy danh sách Mã Gift Code (/api/admin/gift-codes)
+        if path == "/api/admin/gift-codes":
+            if not self.is_admin_authenticated():
+                self.send_json(401, {"success": False, "error": "Yêu cầu quyền Quản trị viên!"})
+                return
+            self.send_json(200, {"success": True, "gifts": db.list_gift_codes()})
+            return
+
         # API ADMIN: Lấy danh sách & thống kê Kho Key Grok (/api/admin/grok-keys)
         if path == "/api/admin/grok-keys":
             if not self.is_admin_authenticated():
@@ -819,6 +830,76 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 auto_hide_grok_if_empty()
                 summary = db.get_grok_keys_summary()
                 self.send_json(200, {"success": True, **summary})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
+        # API ADMIN: Tạo Mã Gift Code mới (/api/admin/gift-codes/create)
+        if path == "/api/admin/gift-codes/create":
+            if not self.is_admin_authenticated():
+                self.send_json(401, {"success": False, "error": "Yêu cầu quyền Quản trị viên!"})
+                return
+            body = self.rfile.read(content_length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                amount = int(data.get("amount") or 0)
+                max_uses = max(1, int(data.get("maxUses") or 1))
+                quantity = max(1, min(50, int(data.get("quantity") or 1)))
+                custom_code = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("code") or "").strip()).upper()
+                if amount < 100:
+                    self.send_json(400, {"success": False, "error": "Số tiền Gift Code phải từ 100 đ trở lên!"})
+                    return
+
+                codes_to_create = []
+                if custom_code and quantity == 1:
+                    codes_to_create.append(custom_code)
+                else:
+                    prefix = custom_code if custom_code else "XENO"
+                    chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                    for _ in range(quantity):
+                        suffix = "".join(random.choice(chars) for _ in range(6))
+                        codes_to_create.append(f"{prefix}-{suffix}")
+
+                created = db.create_gift_codes(codes_to_create, amount, max_uses)
+                if not created:
+                    self.send_json(400, {"success": False, "error": "Mã Gift Code đã tồn tại hoặc không hợp lệ!"})
+                    return
+                self.send_json(200, {"success": True, "created": created, "gifts": db.list_gift_codes()})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
+        # API ADMIN: Xoá Mã Gift Code (/api/admin/gift-codes/delete)
+        if path == "/api/admin/gift-codes/delete":
+            if not self.is_admin_authenticated():
+                self.send_json(401, {"success": False, "error": "Yêu cầu quyền Quản trị viên!"})
+                return
+            body = self.rfile.read(content_length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                if data.get("id"):
+                    db.delete_gift_code(int(data["id"]))
+                self.send_json(200, {"success": True, "gifts": db.list_gift_codes()})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
+        # API KHÁCH HÀNG: Nhập Mã Gift Code nhận tiền ngay (/api/gift/redeem)
+        if path == "/api/gift/redeem":
+            user = self.get_authenticated_user()
+            if not user:
+                self.send_json(401, {"success": False, "error": "Vui lòng đăng nhập tài khoản trước khi nhập mã Gift Code!"})
+                return
+            body = self.rfile.read(content_length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                code = str(data.get("code") or "").strip()
+                with GIFT_LOCK:
+                    ok, msg, amount, new_bal = db.redeem_gift_code(user["id"], user["username"], code)
+                if ok:
+                    self.send_json(200, {"success": True, "message": msg, "amount": amount, "newBalance": new_bal})
+                else:
+                    self.send_json(400, {"success": False, "error": msg})
             except Exception as e:
                 self.send_json(500, {"success": False, "error": str(e)})
             return
