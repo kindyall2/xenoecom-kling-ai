@@ -190,6 +190,70 @@
         </div>
       </div>
 
+      <!-- QUẢN LÝ MÃ GIFT CODE (TẶNG TIỀN CHO KHÁCH) -->
+      <div class="glass-card rounded-2xl p-5 border border-amber-500/30 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="gift" class="w-4 h-4 text-amber-400"></i> Quản Lý Mã Gift Code (Tặng Tiền Khách)
+            </h2>
+            <p class="text-xs text-gray-400">Tạo mã quà tặng theo số tiền tùy chọn — gửi mã cho khách nhập vào nút <b class="text-amber-300">🎁 Giftcode</b> trên web là tiền tự cộng vào ví</p>
+          </div>
+          <button type="button" onclick="loadGiftCodes()" class="p-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 transition self-start sm:self-center" title="Làm mới danh sách Gift Code">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+          <div class="lg:col-span-3">
+            <label class="block text-[11px] font-semibold text-gray-400 mb-1">Mã tùy chọn (để trống = tự tạo)</label>
+            <input id="giftCustomCode" type="text" placeholder="VD: XENO50K (hoặc để trống)" class="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-amber-300 uppercase placeholder-gray-500 focus:outline-none focus:border-amber-500" />
+          </div>
+          <div class="lg:col-span-3">
+            <label class="block text-[11px] font-semibold text-gray-400 mb-1">Số tiền mỗi mã (VNĐ)</label>
+            <input id="giftAmountInput" type="number" min="100" step="1000" value="20000" class="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs font-bold text-emerald-400 focus:outline-none focus:border-amber-500" />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-[11px] font-semibold text-gray-400 mb-1">Số lượt dùng / mã</label>
+            <input id="giftMaxUses" type="number" min="1" max="1000" value="1" class="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-[11px] font-semibold text-gray-400 mb-1">Số lượng mã tạo</label>
+            <input id="giftQuantity" type="number" min="1" max="50" value="1" class="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div class="lg:col-span-2">
+            <button type="button" onclick="createGiftCodeSubmit()" class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold shadow-lg transition">
+              + Tạo Mã Gift
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span class="text-gray-500">Chọn nhanh tiền:</span>
+          <button type="button" onclick="document.getElementById('giftAmountInput').value=10000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">10.000 đ</button>
+          <button type="button" onclick="document.getElementById('giftAmountInput').value=20000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">20.000 đ</button>
+          <button type="button" onclick="document.getElementById('giftAmountInput').value=50000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">50.000 đ</button>
+          <button type="button" onclick="document.getElementById('giftAmountInput').value=100000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">100.000 đ</button>
+        </div>
+
+        <div class="overflow-x-auto max-h-56 overflow-y-auto rounded-xl border border-gray-800">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-gray-900/95 text-gray-400 uppercase text-[10px] sticky top-0 border-b border-gray-800">
+              <tr>
+                <th class="py-2 px-3">Mã Gift Code</th>
+                <th class="py-2 px-3 text-right">Giá Trị</th>
+                <th class="py-2 px-3 text-center">Đã Dùng</th>
+                <th class="py-2 px-3">Trạng Thái / Người Nhận</th>
+                <th class="py-2 px-3 text-center">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="giftCodeTableBody" class="divide-y divide-gray-800/60 text-gray-300">
+              <tr><td colspan="5" class="text-center py-4 text-gray-500">Chưa có mã Gift Code nào</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- BÁO CÁO DOANH THU · CHI PHÍ API · LỜI / LỖ THEO NGÀY (CHỐT SAU 00H GIỜ VN) -->
       <div class="glass-card rounded-2xl p-5 border border-emerald-500/25 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -542,9 +606,100 @@
 
         // Cấu hình giao diện web (Tab mặc định & Bật/Tắt Grok)
         loadSiteConfig();
+
+        // Danh sách Mã Gift Code
+        loadGiftCodes();
       } catch (err) {
         console.error('Lỗi tải dữ liệu admin:', err);
       }
+    }
+
+    async function loadGiftCodes() {
+      const token = localStorage.getItem('xenoecom_admin_token');
+      if (!token) return;
+      try {
+        const res = await fetch('/api/admin/gift-codes', { headers: { 'X-Admin-Token': token } });
+        const data = await res.json();
+        if (data.success) renderGiftCodes(data.gifts || []);
+      } catch (e) {}
+    }
+
+    function renderGiftCodes(gifts) {
+      const tbody = document.getElementById('giftCodeTableBody');
+      if (!tbody) return;
+      if (!gifts || gifts.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">Chưa có mã Gift Code nào. Hãy tạo mã ở khung phía trên!</td></tr>';
+        return;
+      }
+      tbody.innerHTML = gifts.map(g => {
+        const isDone = g.status !== 'gift_active' || g.usedCount >= g.maxUses;
+        const badge = isDone
+          ? '<span class="px-2 py-0.5 rounded-full bg-gray-700 text-gray-400 text-[10px] font-semibold">Đã hết lượt</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Còn dùng được</span>';
+        const usedByTxt = (g.usedBy && g.usedBy.length > 0)
+          ? `<div class="text-[10px] text-gray-400 mt-0.5 truncate max-w-xs" title="${g.usedBy.join(', ')}">Khách nhận: ${g.usedBy.join(', ')}</div>`
+          : '';
+        return `
+          <tr class="hover:bg-gray-800/40 transition">
+            <td class="py-2 px-3 font-mono font-bold text-amber-300">${g.code}</td>
+            <td class="py-2 px-3 text-right font-bold text-emerald-400">${Number(g.amount).toLocaleString('vi-VN')} đ</td>
+            <td class="py-2 px-3 text-center font-mono text-gray-300">${g.usedCount}/${g.maxUses}</td>
+            <td class="py-2 px-3">${badge}${usedByTxt}</td>
+            <td class="py-2 px-3 text-center">
+              <div class="flex items-center justify-center gap-2">
+                <button type="button" onclick="copyGiftCode('${g.code}')" class="px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 text-[11px] font-semibold">Copy</button>
+                <button type="button" onclick="deleteGiftCode(${g.id})" class="text-red-400 hover:text-red-300 text-[11px] font-semibold">Xóa</button>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function copyGiftCode(code) {
+      navigator.clipboard.writeText(code).then(() => alert('Đã copy mã Gift Code: ' + code));
+    }
+
+    async function createGiftCodeSubmit() {
+      const token = localStorage.getItem('xenoecom_admin_token');
+      const code = (document.getElementById('giftCustomCode').value || '').trim();
+      const amount = Number(document.getElementById('giftAmountInput').value || 0);
+      const maxUses = Number(document.getElementById('giftMaxUses').value || 1);
+      const quantity = Number(document.getElementById('giftQuantity').value || 1);
+      if (amount < 100) {
+        alert('Vui lòng nhập số tiền hợp lệ (tối thiểu 100 đ)!');
+        return;
+      }
+      try {
+        const res = await fetch('/api/admin/gift-codes/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+          body: JSON.stringify({ code, amount, maxUses, quantity })
+        });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('giftCustomCode').value = '';
+          renderGiftCodes(data.gifts || []);
+          alert('Đã tạo thành công ' + data.created.length + ' mã Gift Code:\n' + data.created.join('\n'));
+        } else {
+          alert('Lỗi: ' + (data.error || 'Không thể tạo mã'));
+        }
+      } catch (e) {
+        alert('Lỗi kết nối máy chủ!');
+      }
+    }
+
+    async function deleteGiftCode(id) {
+      if (!confirm('Xoá mã Gift Code này?')) return;
+      const token = localStorage.getItem('xenoecom_admin_token');
+      try {
+        const res = await fetch('/api/admin/gift-codes/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+          body: JSON.stringify({ id })
+        });
+        const data = await res.json();
+        if (data.success) renderGiftCodes(data.gifts || []);
+      } catch (e) {}
     }
 
     let siteCfgDefaultTab = 'image';
