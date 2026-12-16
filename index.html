@@ -107,7 +107,7 @@
         <div class="glass-card rounded-2xl p-5 shadow-xl">
           
           <!-- 3 Tab Chế độ chính (Grok Video nằm giữa Ảnh Sang Video và Motion Control) -->
-          <div class="grid grid-cols-3 p-1 bg-gray-900/90 rounded-xl mb-4 border border-gray-800 gap-1">
+          <div id="mainModeTabs" class="grid grid-cols-3 p-1 bg-gray-900/90 rounded-xl mb-4 border border-gray-800 gap-1">
             <button id="tabImage" onclick="switchMode('image')" class="py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-blue-600 text-white shadow">
               <i data-lucide="image" class="w-3.5 h-3.5"></i> Ảnh Sang Video
             </button>
@@ -2009,12 +2009,37 @@
       }
     }
 
-    // Khởi chạy khi vào web (Mặc định mở Ảnh Sang Video)
+    // Áp dụng cấu hình Tab mặc định & Bật/Tắt Grok từ Admin Panel
+    async function applySiteConfig() {
+      try {
+        const res = await fetch('/api/site-config');
+        const cfg = await res.json();
+        if (!cfg || !cfg.success) return;
+        const tabBar = document.getElementById('mainModeTabs');
+        const tabGrok = document.getElementById('tabGrok');
+        const showGrok = cfg.showGrok !== false;
+        if (tabGrok) {
+          tabGrok.style.display = showGrok ? '' : 'none';
+          if (showGrok) tabGrok.classList.remove('hidden');
+          else tabGrok.classList.add('hidden');
+        }
+        if (tabBar) {
+          tabBar.classList.remove('grid-cols-2', 'grid-cols-3');
+          tabBar.classList.add(showGrok ? 'grid-cols-3' : 'grid-cols-2');
+        }
+        let targetTab = cfg.defaultTab || 'image';
+        if (!showGrok && targetTab === 'grok') targetTab = 'image';
+        switchMode(targetTab);
+      } catch (e) {}
+    }
+
+    // Khởi chạy khi vào web
     checkAuth();
     checkSystemStatus();
     setInterval(checkSystemStatus, 30000);
     renderHistory();
     switchMode('image');
+    applySiteConfig();
   </script>
 </body>
 </html>
