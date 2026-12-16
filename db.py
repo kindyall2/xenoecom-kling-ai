@@ -366,7 +366,7 @@ def update_grok_video_failed(call_id):
 def get_grok_keys_summary():
     if is_supabase_enabled():
         try:
-            rows = s_req("grok_api_keys?status=neq.config&select=id,api_key,status,note,created_at&order=id.asc") or []
+            rows = s_req("grok_api_keys?status=not.in.(config,gift_active,gift_used)&select=id,api_key,status,note,created_at&order=id.asc") or []
             active_count = sum(1 for r in rows if r.get("status") == "active")
             used_count = sum(1 for r in rows if r.get("status") != "active")
             keys = [{
@@ -499,6 +499,107 @@ def save_site_config(default_tab=None, show_grok=None, announcement_text=None, a
         except Exception as e:
             print("[DB] Supabase save_site_config error:", e)
     return cfg
+
+# 5d. Hệ thống Mã Gift Code (Tặng tiền cho khách — lưu vĩnh viễn trên Supabase)
+def list_gift_codes():
+    if is_supabase_enabled():
+        try:
+            rows = s_req("grok_api_keys?status=in.(gift_active,gift_used)&select=id,api_key,status,note,created_at&order=id.desc") or []
+            result = []
+            for r in rows:
+                try:
+                    meta = json.loads(r.get("note") or "{}")
+                except Exception:
+                    meta = {}
+                code = meta.get("code") or str(r.get("api_key", "")).replace("__GIFT__:", "")
+                result.append({
+                    "id": r["id"],
+                    "code": code,
+                    "amount": int(meta.get("amount") or 0),
+                    "maxUses": int(meta.get("maxUses") or 1),
+                    "usedCount": int(meta.get("usedCount") or 0),
+                    "usedBy": meta.get("usedBy") or [],
+                    "status": r.get("status", "gift_active"),
+                    "created_at": r.get("created_at", ""),
+                })
+            return result
+        except Exception as e:
+            print("[DB] Supabase list_gift_codes error:", e)
+    return []
+
+def create_gift_codes(codes, amount, max_uses=1):
+    created = []
+    if is_supabase_enabled():
+        existing = s_req("grok_api_keys?status=in.(gift_active,gift_used)&select=api_key") or []
+        exist_set = set(r.get("api_key", "").upper() for r in existing)
+        to_insert = []
+        for raw_code in codes:
+            c = str(raw_code or "").strip().upper()
+            if len(c) < 3:
+                continue
+            key_str = f"__GIFT__:{c}"
+            if key_str.upper() in exist_set:
+                continue
+            exist_set.add(key_str.upper())
+            meta = {"code": c, "amount": int(amount), "maxUses": max(1, int(max_uses)), "usedCount": 0, "usedBy": []}
+            to_insert.append({"api_key": key_str, "status": "gift_active", "note": json.dumps(meta, ensure_ascii=False)})
+            created.append(c)
+        if to_insert:
+            try:
+                s_req("grok_api_keys", method="POST", data=to_insert)
+            except Exception as e:
+                print("[DB] Supabase create_gift_codes error:", e)
+                return []
+    return created
+
+def delete_gift_code(gift_id):
+    return delete_grok_key(gift_id)
+
+def redeem_gift_code(user_id, username, raw_code):
+    import urllib.parse
+    code = str(raw_code or "").strip().upper()
+    if not code:
+        return False, "Vui lòng nhập mã Gift Code!", 0, None
+    if not is_supabase_enabled():
+        return False, "Hệ thống chưa kết nối cơ sở dữ liệu đám mây!", 0, None
+    try:
+        key_str = f"__GIFT__:{code}"
+        rows = s_req(f"grok_api_keys?api_key=eq.{urllib.parse.quote(key_str)}&select=id,status,note&limit=1") or []
+        if not rows:
+            return False, "Mã Gift Code không tồn tại hoặc đã bị xoá!", 0, None
+        row = rows[0]
+        try:
+            meta = json.loads(row.get("note") or "{}")
+        except Exception:
+            meta = {}
+        amount = int(meta.get("amount") or 0)
+        max_uses = max(1, int(meta.get("maxUses") or 1))
+        used_count = int(meta.get("usedCount") or 0)
+        used_by = list(meta.get("usedBy") or [])
+        if row.get("status") != "gift_active" or used_count >= max_uses:
+            return False, "Mã Gift Code này đã được sử dụng hết lượt!", 0, None
+        user_tag = f"{username} (#{user_id})"
+        if any(str(u).endswith(f"(#{user_id})") or str(u) == username for u in used_by):
+            return False, "Bạn đã sử dụng mã Gift Code này rồi!", 0, None
+        if amount <= 0:
+            return False, "Mã Gift Code không hợp lệ!", 0, None
+
+        used_count += 1
+        used_by.append(user_tag)
+        meta["usedCount"] = used_count
+        meta["usedBy"] = used_by
+        new_status = "gift_used" if used_count >= max_uses else "gift_active"
+
+        s_req(
+            f"grok_api_keys?id=eq.{row['id']}",
+            method="PATCH",
+            data={"status": new_status, "note": json.dumps(meta, ensure_ascii=False)},
+        )
+        new_bal = adjust_user_balance(user_id, amount)
+        return True, f"Nhận thành công {amount:,} đ từ mã Gift Code {code}!".replace(",", "."), amount, new_bal
+    except Exception as e:
+        print("[DB] Supabase redeem_gift_code error:", e)
+        return False, f"Lỗi hệ thống: {e}", 0, None
 
 # 6. Các hàm dành cho Admin
 def get_admin_stats():
