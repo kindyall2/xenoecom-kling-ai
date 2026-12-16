@@ -823,7 +823,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(500, {"success": False, "error": str(e)})
             return
 
-        # API ADMIN: Lưu cấu hình giao diện Web (/api/admin/site-config)
+        # API ADMIN: Lưu cấu hình giao diện Web & Thông báo (/api/admin/site-config)
         if path == "/api/admin/site-config":
             if not self.is_admin_authenticated():
                 self.send_json(401, {"success": False, "error": "Yêu cầu quyền Quản trị viên!"})
@@ -832,8 +832,11 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 data = json.loads(body.decode("utf-8"))
                 cfg = db.save_site_config(
-                    default_tab=data.get("defaultTab", "image"),
-                    show_grok=data.get("showGrok", True),
+                    default_tab=data.get("defaultTab") if "defaultTab" in data else None,
+                    show_grok=data.get("showGrok") if "showGrok" in data else None,
+                    announcement_text=data.get("announcementText") if "announcementText" in data else None,
+                    announcement_btn_text=data.get("announcementBtnText") if "announcementBtnText" in data else None,
+                    announcement_btn_tab=data.get("announcementBtnTab") if "announcementBtnTab" in data else None,
                 )
                 self.send_json(200, {"success": True, **cfg})
             except Exception as e:
