@@ -869,7 +869,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(500, {"success": False, "error": str(e)})
             return
 
-        # API ADMIN: Xoá Mã Gift Code (/api/admin/gift-codes/delete)
+        # API ADMIN: Xoá Mã Gift Code (1 mã hoặc nhiều mã cùng lúc) (/api/admin/gift-codes/delete)
         if path == "/api/admin/gift-codes/delete":
             if not self.is_admin_authenticated():
                 self.send_json(401, {"success": False, "error": "Yêu cầu quyền Quản trị viên!"})
@@ -877,7 +877,14 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             body = self.rfile.read(content_length)
             try:
                 data = json.loads(body.decode("utf-8"))
-                if data.get("id"):
+                ids = data.get("ids")
+                if isinstance(ids, list) and ids:
+                    for gid in ids:
+                        try:
+                            db.delete_gift_code(int(gid))
+                        except Exception:
+                            pass
+                elif data.get("id"):
                     db.delete_gift_code(int(data["id"]))
                 self.send_json(200, {"success": True, "gifts": db.list_gift_codes()})
             except Exception as e:
