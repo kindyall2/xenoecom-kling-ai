@@ -228,18 +228,32 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span class="text-gray-500">Chọn nhanh tiền:</span>
-          <button type="button" onclick="document.getElementById('giftAmountInput').value=10000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">10.000 đ</button>
-          <button type="button" onclick="document.getElementById('giftAmountInput').value=20000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">20.000 đ</button>
-          <button type="button" onclick="document.getElementById('giftAmountInput').value=50000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">50.000 đ</button>
-          <button type="button" onclick="document.getElementById('giftAmountInput').value=100000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">100.000 đ</button>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-gray-500">Chọn nhanh tiền:</span>
+            <button type="button" onclick="document.getElementById('giftAmountInput').value=10000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">10.000 đ</button>
+            <button type="button" onclick="document.getElementById('giftAmountInput').value=20000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">20.000 đ</button>
+            <button type="button" onclick="document.getElementById('giftAmountInput').value=50000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">50.000 đ</button>
+            <button type="button" onclick="document.getElementById('giftAmountInput').value=100000" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300">100.000 đ</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-gray-400">Đã chọn: <b id="giftSelectedCount" class="text-amber-300">0</b> mã</span>
+            <button type="button" onclick="copySelectedGiftCodes()" class="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 font-semibold transition">
+              📋 Copy mã đã chọn
+            </button>
+            <button type="button" onclick="deleteSelectedGiftCodes()" class="px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 font-semibold transition">
+              🗑 Xoá mã đã chọn
+            </button>
+          </div>
         </div>
 
         <div class="overflow-x-auto max-h-56 overflow-y-auto rounded-xl border border-gray-800">
           <table class="w-full text-left text-xs">
             <thead class="bg-gray-900/95 text-gray-400 uppercase text-[10px] sticky top-0 border-b border-gray-800">
               <tr>
+                <th class="py-2 px-3 w-8 text-center">
+                  <input type="checkbox" id="giftSelectAll" onchange="toggleAllGiftCheckboxes(this.checked)" class="w-3.5 h-3.5 rounded accent-amber-500 cursor-pointer" title="Chọn tất cả" />
+                </th>
                 <th class="py-2 px-3">Mã Gift Code</th>
                 <th class="py-2 px-3 text-right">Giá Trị</th>
                 <th class="py-2 px-3 text-center">Đã Dùng</th>
@@ -248,7 +262,7 @@
               </tr>
             </thead>
             <tbody id="giftCodeTableBody" class="divide-y divide-gray-800/60 text-gray-300">
-              <tr><td colspan="5" class="text-center py-4 text-gray-500">Chưa có mã Gift Code nào</td></tr>
+              <tr><td colspan="6" class="text-center py-4 text-gray-500">Chưa có mã Gift Code nào</td></tr>
             </tbody>
           </table>
         </div>
@@ -627,8 +641,11 @@
     function renderGiftCodes(gifts) {
       const tbody = document.getElementById('giftCodeTableBody');
       if (!tbody) return;
+      const selAll = document.getElementById('giftSelectAll');
+      if (selAll) selAll.checked = false;
       if (!gifts || gifts.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">Chưa có mã Gift Code nào. Hãy tạo mã ở khung phía trên!</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-gray-500">Chưa có mã Gift Code nào. Hãy tạo mã ở khung phía trên!</td></tr>';
+        updateGiftSelectedCount();
         return;
       }
       tbody.innerHTML = gifts.map(g => {
@@ -641,6 +658,9 @@
           : '';
         return `
           <tr class="hover:bg-gray-800/40 transition">
+            <td class="py-2 px-3 text-center">
+              <input type="checkbox" class="gift-row-cb w-3.5 h-3.5 rounded accent-amber-500 cursor-pointer" data-id="${g.id}" data-code="${g.code}" onchange="updateGiftSelectedCount()" />
+            </td>
             <td class="py-2 px-3 font-mono font-bold text-amber-300">${g.code}</td>
             <td class="py-2 px-3 text-right font-bold text-emerald-400">${Number(g.amount).toLocaleString('vi-VN')} đ</td>
             <td class="py-2 px-3 text-center font-mono text-gray-300">${g.usedCount}/${g.maxUses}</td>
@@ -653,6 +673,56 @@
             </td>
           </tr>`;
       }).join('');
+      updateGiftSelectedCount();
+    }
+
+    function toggleAllGiftCheckboxes(checked) {
+      document.querySelectorAll('.gift-row-cb').forEach(cb => { cb.checked = checked; });
+      updateGiftSelectedCount();
+    }
+
+    function updateGiftSelectedCount() {
+      const checked = document.querySelectorAll('.gift-row-cb:checked');
+      const all = document.querySelectorAll('.gift-row-cb');
+      const el = document.getElementById('giftSelectedCount');
+      if (el) el.textContent = checked.length;
+      const selAll = document.getElementById('giftSelectAll');
+      if (selAll) selAll.checked = all.length > 0 && checked.length === all.length;
+    }
+
+    function copySelectedGiftCodes() {
+      const codes = Array.from(document.querySelectorAll('.gift-row-cb:checked')).map(cb => cb.getAttribute('data-code')).filter(Boolean);
+      if (codes.length === 0) {
+        alert('Vui lòng tick chọn ít nhất 1 mã Gift Code để copy!');
+        return;
+      }
+      navigator.clipboard.writeText(codes.join('\n')).then(() => {
+        alert('Đã copy ' + codes.length + ' mã Gift Code vào bộ nhớ tạm!');
+      });
+    }
+
+    async function deleteSelectedGiftCodes() {
+      const ids = Array.from(document.querySelectorAll('.gift-row-cb:checked')).map(cb => Number(cb.getAttribute('data-id'))).filter(Boolean);
+      if (ids.length === 0) {
+        alert('Vui lòng tick chọn ít nhất 1 mã Gift Code để xoá!');
+        return;
+      }
+      if (!confirm('Bạn có chắc chắn muốn xoá ' + ids.length + ' mã Gift Code đã chọn không?')) return;
+      const token = localStorage.getItem('xenoecom_admin_token');
+      try {
+        const res = await fetch('/api/admin/gift-codes/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+          body: JSON.stringify({ ids })
+        });
+        const data = await res.json();
+        if (data.success) {
+          renderGiftCodes(data.gifts || []);
+          alert('Đã xoá thành công ' + ids.length + ' mã Gift Code!');
+        }
+      } catch (e) {
+        alert('Lỗi kết nối máy chủ!');
+      }
     }
 
     function copyGiftCode(code) {
