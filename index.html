@@ -77,6 +77,10 @@
           <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Nạp tiền
         </button>
 
+        <button onclick="openGiftModal()" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center gap-1 transition" title="Nhập mã Gift Code nhận tiền">
+          <i data-lucide="gift" class="w-3.5 h-3.5"></i> Giftcode
+        </button>
+
         <div class="flex items-center gap-1.5 pl-2 border-l border-gray-800">
           <span id="usernameDisplay" class="text-xs font-semibold text-gray-300">Khách</span>
           <button onclick="handleLogout()" title="Đăng xuất" class="p-1 rounded-lg text-gray-400 hover:text-red-400 transition">
@@ -2118,6 +2122,93 @@
     renderHistory();
     switchMode('image');
     applySiteConfig(true);
+
+    // ================= NHẬP MÃ GIFT CODE =================
+    function openGiftModal() {
+      if (!currentUser) {
+        openAuthModal('login');
+        return;
+      }
+      const m = document.getElementById('giftModal');
+      const inp = document.getElementById('giftCodeInput');
+      const msg = document.getElementById('giftRedeemMsg');
+      if (inp) inp.value = '';
+      if (msg) { msg.className = 'hidden text-xs text-center font-medium'; msg.textContent = ''; }
+      if (m) m.classList.remove('hidden');
+      if (inp) setTimeout(() => inp.focus(), 50);
+    }
+
+    function closeGiftModal() {
+      const m = document.getElementById('giftModal');
+      if (m) m.classList.add('hidden');
+    }
+
+    async function handleRedeemGift(e) {
+      e.preventDefault();
+      const inp = document.getElementById('giftCodeInput');
+      const msg = document.getElementById('giftRedeemMsg');
+      const btn = document.getElementById('btnRedeemGift');
+      const code = (inp ? inp.value : '').trim().toUpperCase();
+      if (!code) return;
+
+      const token = localStorage.getItem('xenoecom_auth_token');
+      if (!token) {
+        closeGiftModal();
+        openAuthModal('login');
+        return;
+      }
+
+      if (btn) { btn.disabled = true; btn.textContent = 'Đang kiểm tra mã...'; }
+      try {
+        const res = await fetch('/api/gift/redeem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ code })
+        });
+        const data = await res.json();
+        if (data.success) {
+          if (data.newBalance !== undefined && currentUser) {
+            currentUser.balance = data.newBalance;
+            const balEl = document.getElementById('userBalanceText');
+            if (balEl) balEl.textContent = Number(data.newBalance).toLocaleString('vi-VN') + ' đ';
+          }
+          msg.className = 'text-xs text-center font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-2.5';
+          msg.textContent = '🎉 ' + (data.message || 'Đã nhận tiền thành công!');
+          if (inp) inp.value = '';
+        } else {
+          msg.className = 'text-xs text-center font-semibold text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl p-2.5';
+          msg.textContent = '❌ ' + (data.error || 'Mã Gift Code không hợp lệ!');
+        }
+      } catch (err) {
+        msg.className = 'text-xs text-center font-semibold text-red-400';
+        msg.textContent = '❌ Lỗi kết nối máy chủ!';
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🎁 Nhận Tiền Ngay'; }
+      }
+    }
   </script>
+
+  <!-- MODAL NHẬP MÃ GIFT CODE -->
+  <div id="giftModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" onclick="if(event.target===this) closeGiftModal()">
+    <div class="glass-card rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-amber-500/30 relative">
+      <button type="button" onclick="closeGiftModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+      <div class="text-center mb-4">
+        <div class="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 border border-amber-500/30 mx-auto flex items-center justify-center mb-2.5">
+          <i data-lucide="gift" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-base font-bold text-white">Nhập Mã Gift Code</h3>
+        <p class="text-xs text-gray-400 mt-0.5">Nhập mã quà tặng để cộng tiền trực tiếp vào ví</p>
+      </div>
+      <form onsubmit="handleRedeemGift(event)" class="space-y-3">
+        <input id="giftCodeInput" type="text" required placeholder="Nhập mã Gift Code (VD: XENO-8A4K2)..." class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-sm text-amber-300 font-mono font-bold text-center uppercase tracking-wider focus:outline-none focus:border-amber-500" />
+        <div id="giftRedeemMsg" class="hidden text-xs text-center font-medium"></div>
+        <button id="btnRedeemGift" type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold shadow-lg transition">
+          🎁 Nhận Tiền Ngay
+        </button>
+      </form>
+    </div>
+  </div>
 </body>
 </html>
