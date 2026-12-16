@@ -482,6 +482,12 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(200, {"success": True, "user": user})
             return
 
+        # API PUBLIC: Lấy cấu hình giao diện Web (Tab mặc định & Bật/Tắt Grok Video)
+        if path == "/api/site-config":
+            cfg = db.get_site_config()
+            self.send_json(200, {"success": True, **cfg})
+            return
+
         # API ADMIN: Lấy danh sách & thống kê Kho Key Grok (/api/admin/grok-keys)
         if path == "/api/admin/grok-keys":
             if not self.is_admin_authenticated():
@@ -797,6 +803,23 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     db.delete_grok_key(int(data["id"]))
                 summary = db.get_grok_keys_summary()
                 self.send_json(200, {"success": True, **summary})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
+        # API ADMIN: Lưu cấu hình giao diện Web (/api/admin/site-config)
+        if path == "/api/admin/site-config":
+            if not self.is_admin_authenticated():
+                self.send_json(401, {"success": False, "error": "Yêu cầu quyền Quản trị viên!"})
+                return
+            body = self.rfile.read(content_length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                cfg = db.save_site_config(
+                    default_tab=data.get("defaultTab", "image"),
+                    show_grok=data.get("showGrok", True),
+                )
+                self.send_json(200, {"success": True, **cfg})
             except Exception as e:
                 self.send_json(500, {"success": False, "error": str(e)})
             return
