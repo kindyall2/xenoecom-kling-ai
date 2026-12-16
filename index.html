@@ -89,6 +89,25 @@
   </header>
 
   <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 relative z-10">
+
+    <!-- BANNER THÔNG BÁO TỪ ADMIN (Tự ẩn khi Admin tắt) -->
+    <div id="adminAnnouncementBanner" class="hidden mb-5 rounded-2xl p-3.5 sm:px-5 bg-gradient-to-r from-purple-600/20 via-blue-600/20 to-indigo-600/20 border border-purple-500/40 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 text-xs sm:text-sm text-white font-medium">
+        <span class="w-8 h-8 rounded-xl bg-purple-500/25 border border-purple-400/40 text-purple-300 flex items-center justify-center shrink-0">
+          <i data-lucide="megaphone" class="w-4 h-4"></i>
+        </span>
+        <span id="adminAnnouncementText" class="leading-snug"></span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+        <button id="adminAnnouncementBtn" type="button" onclick="handleAnnouncementAction()" class="hidden px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white text-xs font-bold shadow-md flex items-center gap-1.5 transition">
+          <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+          <span id="adminAnnouncementBtnLabel">Tạo ngay Grok</span>
+        </button>
+        <button type="button" onclick="dismissAnnouncement()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition" title="Đóng thông báo">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
     
     <div class="text-center mb-6">
       <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 bg-gradient-to-r from-white via-blue-100 to-blue-400 bg-clip-text text-transparent">
@@ -2009,8 +2028,60 @@
       }
     }
 
-    // Áp dụng cấu hình Tab mặc định & Bật/Tắt Grok từ Admin Panel
-    async function applySiteConfig() {
+    // Áp dụng cấu hình Tab mặc định, Bật/Tắt Grok & Banner Thông báo từ Admin Panel
+    let currentAnnouncementId = '';
+    let currentAnnouncementTab = 'grok';
+    let initialConfigApplied = false;
+
+    function renderAnnouncementBanner(cfg) {
+      const banner = document.getElementById('adminAnnouncementBanner');
+      const textEl = document.getElementById('adminAnnouncementText');
+      const btnEl = document.getElementById('adminAnnouncementBtn');
+      const btnLabel = document.getElementById('adminAnnouncementBtnLabel');
+      if (!banner || !textEl) return;
+
+      const txt = (cfg.announcementText || '').trim();
+      const annId = cfg.announcementId || txt;
+      const dismissedId = localStorage.getItem('xenoecom_dismissed_ann') || '';
+      currentAnnouncementId = annId;
+      currentAnnouncementTab = cfg.announcementBtnTab || '';
+
+      if (!txt || (annId && dismissedId === annId)) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      textEl.textContent = txt;
+      const showBtn = Boolean((cfg.announcementBtnText || '').trim() && currentAnnouncementTab && (currentAnnouncementTab !== 'grok' || cfg.showGrok !== false));
+      if (btnEl && btnLabel) {
+        if (showBtn) {
+          btnLabel.textContent = cfg.announcementBtnText.trim();
+          btnEl.classList.remove('hidden');
+        } else {
+          btnEl.classList.add('hidden');
+        }
+      }
+      banner.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function handleAnnouncementAction() {
+      if (currentAnnouncementTab) {
+        switchMode(currentAnnouncementTab);
+        const tabs = document.getElementById('mainModeTabs');
+        if (tabs) tabs.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function dismissAnnouncement() {
+      if (currentAnnouncementId) {
+        localStorage.setItem('xenoecom_dismissed_ann', currentAnnouncementId);
+      }
+      const banner = document.getElementById('adminAnnouncementBanner');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    async function applySiteConfig(isInitial = false) {
       try {
         const res = await fetch('/api/site-config');
         const cfg = await res.json();
@@ -2027,9 +2098,15 @@
           tabBar.classList.remove('grid-cols-2', 'grid-cols-3');
           tabBar.classList.add(showGrok ? 'grid-cols-3' : 'grid-cols-2');
         }
-        let targetTab = cfg.defaultTab || 'image';
-        if (!showGrok && targetTab === 'grok') targetTab = 'image';
-        switchMode(targetTab);
+        if (isInitial || !initialConfigApplied) {
+          initialConfigApplied = true;
+          let targetTab = cfg.defaultTab || 'image';
+          if (!showGrok && targetTab === 'grok') targetTab = 'image';
+          switchMode(targetTab);
+        } else if (!showGrok && currentMode === 'grok') {
+          switchMode('image');
+        }
+        renderAnnouncementBanner(cfg);
       } catch (e) {}
     }
 
@@ -2037,9 +2114,10 @@
     checkAuth();
     checkSystemStatus();
     setInterval(checkSystemStatus, 30000);
+    setInterval(() => applySiteConfig(false), 30000);
     renderHistory();
     switchMode('image');
-    applySiteConfig();
+    applySiteConfig(true);
   </script>
 </body>
 </html>
