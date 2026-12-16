@@ -439,7 +439,14 @@ def clear_used_grok_keys():
 
 # 5c. Cấu hình giao diện Web (Tab mặc định & Bật/Tắt Grok Video — lưu vĩnh viễn trên Supabase)
 def get_site_config():
-    cfg = {"defaultTab": "image", "showGrok": True}
+    cfg = {
+        "defaultTab": "image",
+        "showGrok": True,
+        "announcementText": "",
+        "announcementBtnText": "Tạo ngay Grok",
+        "announcementBtnTab": "grok",
+        "announcementId": "",
+    }
     if is_supabase_enabled():
         try:
             rows = s_req("grok_api_keys?api_key=eq.__SITE_CONFIG__&select=id,note&limit=1") or []
@@ -449,23 +456,42 @@ def get_site_config():
                     cfg["defaultTab"] = saved["defaultTab"]
                 if "showGrok" in saved:
                     cfg["showGrok"] = bool(saved["showGrok"])
+                if "announcementText" in saved:
+                    cfg["announcementText"] = str(saved.get("announcementText") or "")
+                if "announcementBtnText" in saved:
+                    cfg["announcementBtnText"] = str(saved.get("announcementBtnText") or "")
+                if saved.get("announcementBtnTab") in ("grok", "image", "motion", ""):
+                    cfg["announcementBtnTab"] = saved["announcementBtnTab"]
+                if "announcementId" in saved:
+                    cfg["announcementId"] = str(saved.get("announcementId") or "")
         except Exception as e:
             print("[DB] Supabase get_site_config error:", e)
     if not cfg["showGrok"] and cfg["defaultTab"] == "grok":
         cfg["defaultTab"] = "image"
     return cfg
 
-def save_site_config(default_tab="image", show_grok=True):
-    if default_tab not in ("image", "grok", "motion"):
-        default_tab = "image"
-    show_grok = bool(show_grok)
-    if not show_grok and default_tab == "grok":
-        default_tab = "image"
-    cfg = {"defaultTab": default_tab, "showGrok": show_grok}
+def save_site_config(default_tab=None, show_grok=None, announcement_text=None, announcement_btn_text=None, announcement_btn_tab=None):
+    cfg = get_site_config()
+    if default_tab is not None:
+        cfg["defaultTab"] = default_tab if default_tab in ("image", "grok", "motion") else "image"
+    if show_grok is not None:
+        cfg["showGrok"] = bool(show_grok)
+    if not cfg["showGrok"] and cfg["defaultTab"] == "grok":
+        cfg["defaultTab"] = "image"
+    if announcement_text is not None:
+        new_txt = str(announcement_text).strip()
+        if new_txt != cfg.get("announcementText"):
+            cfg["announcementId"] = str(int(time.time())) if new_txt else ""
+        cfg["announcementText"] = new_txt
+    if announcement_btn_text is not None:
+        cfg["announcementBtnText"] = str(announcement_btn_text).strip()
+    if announcement_btn_tab is not None:
+        cfg["announcementBtnTab"] = announcement_btn_tab if announcement_btn_tab in ("grok", "image", "motion", "") else "grok"
+
     if is_supabase_enabled():
         try:
             rows = s_req("grok_api_keys?api_key=eq.__SITE_CONFIG__&select=id&limit=1") or []
-            note_str = json.dumps(cfg)
+            note_str = json.dumps(cfg, ensure_ascii=False)
             if rows:
                 s_req(f"grok_api_keys?id=eq.{rows[0]['id']}", method="PATCH", data={"status": "config", "note": note_str})
             else:
