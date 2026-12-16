@@ -127,6 +127,35 @@
 
       </div>
 
+      <!-- CÀI ĐẶT GIAO DIỆN WEB (CHUYỂN TAB MẶC ĐỊNH & BẬT/TẮT GROK 1 CLICK) -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 border border-blue-500/25 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-400"></i> Cài Đặt Giao Diện Web (Áp Dụng Ngay Lập Tức)
+          </h2>
+          <p class="text-xs text-gray-400 mt-0.5">Chọn tab hiển thị mặc định khi khách vừa vào <b class="text-gray-200">xenoecom.cloud</b> hoặc bật/tắt nhanh Grok Video</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-1 p-1 rounded-xl bg-gray-900 border border-gray-800">
+            <span class="text-[11px] text-gray-400 px-2 font-medium">Mặc định:</span>
+            <button type="button" id="cfgTabImage" onclick="updateSiteConfig('image', siteCfgShowGrok)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition">
+              Ảnh Sang Video
+            </button>
+            <button type="button" id="cfgTabGrok" onclick="updateSiteConfig('grok', true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
+              Grok Video
+            </button>
+            <button type="button" id="cfgTabMotion" onclick="updateSiteConfig('motion', siteCfgShowGrok)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
+              Motion Control
+            </button>
+          </div>
+
+          <button type="button" id="cfgToggleGrok" onclick="updateSiteConfig(siteCfgDefaultTab, !siteCfgShowGrok)" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
+            Tab Grok: Đang HIỆN
+          </button>
+        </div>
+      </div>
+
       <!-- BÁO CÁO DOANH THU · CHI PHÍ API · LỜI / LỖ THEO NGÀY (CHỐT SAU 00H GIỜ VN) -->
       <div class="glass-card rounded-2xl p-5 border border-emerald-500/25 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -476,8 +505,71 @@
 
         // Báo cáo doanh thu / lời lỗ theo ngày
         loadDailyReport();
+
+        // Cấu hình giao diện web (Tab mặc định & Bật/Tắt Grok)
+        loadSiteConfig();
       } catch (err) {
         console.error('Lỗi tải dữ liệu admin:', err);
+      }
+    }
+
+    let siteCfgDefaultTab = 'image';
+    let siteCfgShowGrok = true;
+
+    function renderSiteConfigUI() {
+      const bImg = document.getElementById('cfgTabImage');
+      const bGrok = document.getElementById('cfgTabGrok');
+      const bMot = document.getElementById('cfgTabMotion');
+      const bTog = document.getElementById('cfgToggleGrok');
+
+      const offCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition';
+      if (bImg) bImg.className = siteCfgDefaultTab === 'image' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow transition' : offCls;
+      if (bGrok) bGrok.className = siteCfgDefaultTab === 'grok' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 text-white shadow transition' : offCls;
+      if (bMot) bMot.className = siteCfgDefaultTab === 'motion' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white shadow transition' : offCls;
+
+      if (bTog) {
+        if (siteCfgShowGrok) {
+          bTog.className = 'px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition';
+          bTog.textContent = 'Tab Grok: Đang HIỆN';
+        } else {
+          bTog.className = 'px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/30 text-xs font-bold transition';
+          bTog.textContent = 'Tab Grok: Đang ẨN';
+        }
+      }
+    }
+
+    async function loadSiteConfig() {
+      try {
+        const res = await fetch('/api/site-config');
+        const data = await res.json();
+        if (data.success) {
+          siteCfgDefaultTab = data.defaultTab || 'image';
+          siteCfgShowGrok = data.showGrok !== false;
+          renderSiteConfigUI();
+        }
+      } catch (e) {}
+    }
+
+    async function updateSiteConfig(defaultTab, showGrok) {
+      const token = localStorage.getItem('xenoecom_admin_token');
+      try {
+        const res = await fetch('/api/admin/site-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+          body: JSON.stringify({ defaultTab, showGrok })
+        });
+        const data = await res.json();
+        if (data.success) {
+          siteCfgDefaultTab = data.defaultTab;
+          siteCfgShowGrok = data.showGrok;
+          renderSiteConfigUI();
+          const nameMap = { image: 'Ảnh Sang Video', grok: 'Grok Video', motion: 'Motion Control' };
+          alert('Đã lưu! Khách vào web sẽ mở mặc định: ' + (nameMap[siteCfgDefaultTab] || siteCfgDefaultTab) + ' · Tab Grok: ' + (siteCfgShowGrok ? 'Đang HIỆN' : 'Đang ẨN'));
+        } else {
+          alert('Lỗi lưu cài đặt: ' + (data.error || 'Không xác định'));
+        }
+      } catch (e) {
+        alert('Lỗi kết nối máy chủ!');
       }
     }
 
