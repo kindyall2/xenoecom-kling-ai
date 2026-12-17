@@ -1315,6 +1315,226 @@
       } else if (currentMode === 'grok') {
         removeGrokImage();
       } else if (currentMode === 'veo') {
+        removeVeoImage();
+        veoEndImageUrl = null;
+        const veoEndIn = document.getElementById('veoEndFileInput');
+        if (veoEndIn) veoEndIn.value = '';
+        const veoEndSt = document.getElementById('veoEndFrameStatusText');
+        if (veoEndSt) veoEndSt.textContent = 'Thêm ảnh kết thúc / Khung cuối (Tùy chọn)';
+      } else if (currentMode === 'motion') {
+        motionCharKey = null;
+        motionVideoKey = null;
+        const mcIn = document.getElementById('motionCharInput');
+        const mvIn = document.getElementById('motionVideoInput');
+        const mcSt = document.getElementById('motionCharStatus');
+        const mvSt = document.getElementById('motionVideoStatus');
+        if (mcIn) mcIn.value = '';
+        if (mvIn) mvIn.value = '';
+        if (mcSt) mcSt.textContent = 'Chưa chọn ảnh';
+        if (mvSt) mvSt.textContent = 'Chưa chọn video (3s - 13s)';
+      }
+    }
+
+    async function handleEndFileSelect(e) {
+      if (!e.target.files?.[0]) return;
+      const file = e.target.files[0];
+      const status = document.getElementById('endFrameStatusText');
+      status.textContent = 'Đang tải...';
+
+      try {
+        const resData = await uploadFileDirectToR2(file);
+        if (resData.success && resData.data?.objects?.[0]?.objectKey) {
+          uploadedEndFrameKey = resData.data.objects[0].objectKey;
+          status.textContent = '✓ ' + file.name;
+        }
+      } catch (err) {
+        status.textContent = 'Lỗi';
+      }
+    }
+
+    async function handleMotionCharSelect(e) {
+      if (!e.target.files?.[0]) return;
+      const file = e.target.files[0];
+      const status = document.getElementById('motionCharStatus');
+      status.textContent = 'Đang tải...';
+      try {
+        const resData = await uploadFileDirectToR2(file);
+        if (resData.success && resData.data?.objects?.[0]?.objectKey) {
+          motionCharKey = resData.data.objects[0].objectKey;
+          status.innerHTML = '<span class="text-emerald-400 font-medium">✓ ' + file.name + '</span>';
+        }
+      } catch (err) {
+        status.textContent = 'Lỗi tải ảnh';
+      }
+    }
+
+    async function handleMotionVideoSelect(e) {
+      if (!e.target.files?.[0]) return;
+      const file = e.target.files[0];
+      const status = document.getElementById('motionVideoStatus');
+
+      // 1. Kiểm tra dung lượng (tối đa 100MB theo Kling AI)
+      if (file.size > 100 * 1024 * 1024) {
+        alert(`⚠️ Dung lượng video vượt quá 100MB (${(file.size / (1024*1024)).toFixed(1)}MB)! Kling AI chỉ cho phép video mẫu tối đa 100MB. Vui lòng chọn video nhẹ hơn.`);
+        e.target.value = '';
+        motionVideoKey = null;
+        return;
+      }
+
+      // 2. Kiểm tra độ dài thời lượng video bằng HTML5 video
+      status.innerHTML = '<span class="text-blue-400 font-medium">⏳ Đang đọc thông số video...</span>';
+      
+      const vEl = document.createElement('video');
+      vEl.preload = 'metadata';
+
+      const proceedUpload = async (duration) => {
+        // Kiểm tra thời lượng quá 13 giây
+        if (duration > 13.0) {
+          alert(`⚠️ Video mẫu vượt quá 13 giây (hiện tại: ${duration.toFixed(1)}s)! Kling AI quy định video mẫu Motion Control chỉ được dài từ 3 đến tối đa 13 giây. Vui lòng chọn video khác hoặc dùng điện thoại cắt video ngắn lại dưới 13 giây nhé!`);
+          status.innerHTML = '<span class="text-amber-400 font-semibold">⚠️ Video quá 13s (' + duration.toFixed(1) + 's). Hãy chọn video dưới 13 giây.</span>';
+          e.target.value = '';
+          motionVideoKey = null;
+          return;
+        }
+        if (duration < 2.5) {
+          alert(`⚠️ Video mẫu quá ngắn (${duration.toFixed(1)}s)! Kling AI yêu cầu video mẫu tối thiểu từ 3 giây trở lên.`);
+          status.innerHTML = '<span class="text-amber-400 font-semibold">⚠️ Video quá ngắn (<3s). Vui lòng chọn lại.</span>';
+          e.target.value = '';
+          motionVideoKey = null;
+          return;
+        }
+
+        // Thời lượng hợp lệ -> Tải video trực tiếp lên R2
+        status.innerHTML = '<span class="text-blue-400 font-medium">⏳ Đang tải video lên máy chủ (' + duration.toFixed(1) + 's, ' + (file.size / (1024*1024)).toFixed(1) + 'MB)... Vui lòng chờ!</span>';
+        try {
+          const resData = await uploadFileDirectToR2(file);
+          if (resData.success && resData.data?.objects?.[0]?.objectKey) {
+            motionVideoKey = resData.data.objects[0].objectKey;
+            status.innerHTML = '<span class="text-emerald-400 font-bold">✓ Đã nạp video: ' + file.name + ' (' + duration.toFixed(1) + 's)</span>';
+          } else {
+            const errStr = resData.error || resData.message || 'Lỗi xử lý file từ máy chủ';
+            status.innerHTML = '<span class="text-red-400 font-medium">❌ Tải lỗi: ' + errStr + '</span>';
+            alert('Lỗi tải video mẫu: ' + errStr);
+          }
+        } catch (err) {
+          status.innerHTML = '<span class="text-red-400 font-medium">❌ Lỗi kết nối mạng khi tải video!</span>';
+          alert('Không thể tải video mẫu do đường truyền mạng gián đoạn. Vui lòng thử lại!');
+        }
+      };
+
+      vEl.onloadedmetadata = () => {
+        window.URL.revokeObjectURL(vEl.src);
+        proceedUpload(vEl.duration);
+      };
+
+      vEl.onerror = () => {
+        // Trình duyệt không đọc được metadata -> vẫn cho phép tải lên bình thường
+        status.innerHTML = '<span class="text-blue-400">⏳ Đang tải video lên máy chủ...</span>';
+        uploadFileDirectToR2(file)
+          .then(resData => {
+            if (resData.success && resData.data?.objects?.[0]?.objectKey) {
+              motionVideoKey = resData.data.objects[0].objectKey;
+              status.innerHTML = '<span class="text-emerald-400 font-bold">✓ Đã nạp video: ' + file.name + '</span>';
+            } else {
+              status.innerHTML = '<span class="text-red-400">❌ ' + (resData.error || 'Lỗi tải video') + '</span>';
+            }
+          })
+          .catch(() => { status.innerHTML = '<span class="text-red-400">❌ Lỗi kết nối mạng</span>'; });
+      };
+
+      vEl.src = URL.createObjectURL(file);
+    }
+
+    // BẮT ĐẦU TẠO VIDEO (YÊU CẦU ĐĂNG NHẬP & TRỪ TIỀN)
+    async function startGeneration() {
+      // 1. Kiểm tra đăng nhập
+      if (!currentUser) {
+        openAuthModal('login');
+        return;
+      }
+
+      let prompt = document.getElementById('promptInput').value.trim();
+
+      if (currentMode === 'text') {
+        if (!prompt) {
+          alert('Vui lòng nhập mô tả video (Prompt)!');
+          return;
+        }
+      } else if (currentMode === 'image') {
+        const selModel = document.getElementById('modelSelect').value;
+        if (!uploadedImageKey && !prompt) {
+          alert('Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) trước khi tạo video!');
+          return;
+        }
+        if (!uploadedImageKey && selModel === '2.1') {
+          alert('Model Kling 2.1 bắt buộc phải có ảnh gốc. Để tạo video chỉ từ câu lệnh (Prompt), vui lòng chọn Kling 4.0 Flash, 4.0 Pro, 3.0 hoặc 2.6!');
+          return;
+        }
+        if (!prompt) prompt = "Nhân vật và cảnh vật chuyển động mượt mà, sống động";
+      } else if (currentMode === 'motion') {
+        if (!motionCharKey || !motionVideoKey) {
+          alert('Vui lòng chọn đủ cả Ảnh Nhân Vật và Video Mẫu!');
+          return;
+        }
+        prompt = "Nhân vật chuyển động theo video mẫu";
+      } else if (currentMode === 'grok') {
+        if (!grokImageUrl && !prompt) {
+          alert('Vui lòng chọn ảnh hoặc nhập câu lệnh (Prompt) cho Grok Video!');
+          return;
+        }
+        if (!prompt) prompt = "Chuyển động tự nhiên, mượt mà, sắc nét";
+        const effectiveRatio = grokAspectRatio === 'auto'
+          ? (grokImageUrl ? grokDetectedRatio : '9:16')
+          : grokAspectRatio;
+        const token = localStorage.getItem('xenoecom_auth_token');
+        setUIGenerating(true);
+        try {
+          const res = await fetch('/api/grok/create-video', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({
+              prompt: prompt,
+              imageUrl: grokImageUrl || '',
+              aspectRatio: effectiveRatio,
+              duration: grokDuration
+            })
+          });
+          const data = await res.json();
+          if (data.success && data.callId) {
+            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Grok Video ' + grokDuration + 's!';
+            document.getElementById('loadingStepDesc').textContent = 'Tỉ lệ: ' + effectiveRatio + ' · Mã lệnh: ' + data.callId;
+            if (data.remainingBalance !== undefined) {
+              currentUser.balance = data.remainingBalance;
+              document.getElementById('userBalanceText').textContent = Number(data.remainingBalance).toLocaleString('vi-VN') + ' đ';
+            }
+            pollGrokJobStatus(data.callId, '[Grok ' + grokDuration + 's] ' + prompt);
+            loadUserVideos();
+            const genBtn = document.getElementById('btnGenerate');
+            const genBtnText = document.getElementById('btnGenerateText');
+            const hintBox = document.getElementById('multiJobHint');
+            if (genBtn) genBtn.disabled = false;
+            if (genBtnText) genBtnText.textContent = '➕ Tạo Thêm Video Khác Ngay';
+            if (hintBox) hintBox.classList.remove('hidden');
+            resetCreationInputs();
+            openCreateMoreModal();
+          } else {
+            if (data.error === 'INSUFFICIENT_BALANCE') {
+              alert(data.message || 'Số dư không đủ! Lượt Grok Video 6s cần 300 đ.');
+              openDepositModal();
+            } else {
+              alert('Không thể tạo Grok Video: ' + (data.message || data.error || 'Lỗi không xác định'));
+            }
+            setUIGenerating(false);
+          }
+        } catch (err) {
+          alert('Lỗi kết nối khi gửi yêu cầu Grok Video!');
+          setUIGenerating(false);
+        }
+        return;
+      } else if (currentMode === 'veo') {
         const imgs = [];
         if (veoImageUrl) imgs.push(veoImageUrl);
         if (!prompt && imgs.length === 0) {
