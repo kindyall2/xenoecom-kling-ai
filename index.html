@@ -206,13 +206,13 @@
             </div>
           </div>
 
-          <!-- GROK VIDEO (10s 500đ / 15s 700đ) -->
+          <!-- GROK VIDEO (6s · 300đ) -->
           <div id="grokArea" class="hidden mb-4 space-y-3">
             <div class="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200 flex items-center justify-between gap-2">
               <span class="flex items-center gap-1.5 font-semibold">
                 <i data-lucide="zap" class="w-4 h-4 text-purple-400 shrink-0"></i> Grok Video · Tạo video siêu nhanh
               </span>
-              <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">10s (500đ) · 15s (700đ)</span>
+              <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">6 Giây · 300 đ</span>
             </div>
 
             <div id="grokDropZone" onclick="document.getElementById('grokFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-purple-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
@@ -303,22 +303,15 @@
 
           <!-- CÀI ĐẶT GROK VIDEO (NẰM DƯỚI Ô NHẬP PROMPT) -->
           <div id="grokSettingsSection" class="hidden space-y-4 pt-3 border-t border-gray-800">
-            <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
-              <label class="block text-xs font-semibold text-purple-300 mb-2">1. Chọn Thời Lượng Grok Video</label>
-              <div class="grid grid-cols-2 gap-3">
-                <button type="button" onclick="setGrokDuration(10)" id="grokDur10" class="py-2.5 rounded-xl border border-purple-500 bg-purple-500/15 text-purple-300 text-xs font-semibold flex flex-col items-center justify-center transition">
-                  <span>⏱️ 10 Giây</span>
-                  <span class="text-[11px] text-amber-400 font-bold mt-0.5">500 đ</span>
-                </button>
-                <button type="button" onclick="setGrokDuration(15)" id="grokDur15" class="py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
-                  <span>⚡ 15 Giây</span>
-                  <span class="text-[11px] text-amber-400 font-bold mt-0.5">700 đ</span>
-                </button>
-              </div>
+            <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800 flex items-center justify-between">
+              <span class="text-xs font-semibold text-purple-300 flex items-center gap-1.5">
+                ⏱️ Thời lượng Grok Video: <b class="text-white">6 Giây</b>
+              </span>
+              <span class="text-xs text-amber-400 font-bold">300 đ / lượt</span>
             </div>
 
             <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
-              <label class="block text-xs font-semibold text-blue-300 mb-2">2. Chọn Tỉ Lệ Khung Hình</label>
+              <label class="block text-xs font-semibold text-blue-300 mb-2">Chọn Tỉ Lệ Khung Hình</label>
               <div class="grid grid-cols-3 gap-2.5">
                 <button type="button" onclick="setGrokRatio('auto')" id="grokRatioAuto" class="py-2 rounded-xl border border-blue-500 bg-blue-500/15 text-blue-300 text-xs font-semibold flex flex-col items-center justify-center transition">
                   <span>Auto</span>
@@ -860,7 +853,7 @@
     let grokImageUrl = null;
     let grokAspectRatio = 'auto';
     let grokDetectedRatio = '9:16';
-    let grokDuration = 10;
+    let grokDuration = 6;
     let veoImageUrl = null;
     let veoEndImageUrl = null;
     let veoAspectRatio = '9:16';
@@ -1195,11 +1188,11 @@
       }
     }
 
-    // Giá bán cho khách (Nhân đôi lợi nhuận / Grok 10s = 500đ, 15s = 700đ / Veo 3 10s = 500đ)
+    // Giá bán cho khách (Nhân đôi lợi nhuận / Grok 6s = 300đ / Veo 3 10s = 500đ)
     function calculatePrice() {
       const priceEl = document.getElementById('priceEstimate');
       if (currentMode === 'grok') {
-        priceEl.textContent = (grokDuration === 10 ? 500 : 700).toLocaleString('vi-VN') + ' đ';
+        priceEl.textContent = '300 đ';
         return;
       }
       if (currentMode === 'veo') {
@@ -1537,7 +1530,7 @@
             openCreateMoreModal();
           } else {
             if (data.error === 'INSUFFICIENT_BALANCE') {
-              alert(data.message || ('Số dư không đủ! Lượt Grok Video ' + grokDuration + 's cần ' + (grokDuration === 10 ? 500 : 700) + ' đ.'));
+              alert(data.message || 'Số dư không đủ! Lượt Grok Video 6s cần 300 đ.');
               openDepositModal();
             } else {
               alert('Không thể tạo Grok Video: ' + (data.message || data.error || 'Lỗi không xác định'));
