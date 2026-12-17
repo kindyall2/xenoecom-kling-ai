@@ -129,8 +129,8 @@
         
         <div class="glass-card rounded-2xl p-5 shadow-xl">
           
-          <!-- 3 Tab Chế độ chính (Grok Video nằm giữa Ảnh Sang Video và Motion Control) -->
-          <div id="mainModeTabs" class="grid grid-cols-3 p-1 bg-gray-900/90 rounded-xl mb-4 border border-gray-800 gap-1">
+          <!-- 4 Tab Chế độ chính (Ảnh Sang Video | Grok Video | Veo 3.1 Lite | Motion Control) -->
+          <div id="mainModeTabs" class="grid grid-cols-4 p-1 bg-gray-900/90 rounded-xl mb-4 border border-gray-800 gap-1">
             <button id="tabImage" onclick="switchMode('image')" class="py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-blue-600 text-white shadow">
               <i data-lucide="image" class="w-3.5 h-3.5"></i> Ảnh Sang Video
             </button>
@@ -138,11 +138,12 @@
               <span class="flex items-center gap-1"><i data-lucide="zap" class="w-3.5 h-3.5 text-purple-400"></i> Grok Video</span>
               <span class="text-[9px] font-normal opacity-80">Tạo video siêu nhanh</span>
             </button>
+            <button id="tabVeo" onclick="switchMode('veo')" class="py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white">
+              <span class="flex items-center gap-1"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-teal-400"></i> Veo 3.1 Lite</span>
+              <span class="text-[9px] font-normal opacity-80">6s có tiếng</span>
+            </button>
             <button id="tabMotion" onclick="switchMode('motion')" class="py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white">
               <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i> Motion Control
-            </button>
-            <button id="tabVeo" onclick="switchMode('veo')" style="display:none" class="hidden py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-teal-400"></i> Veo 3
             </button>
           </div>
 
@@ -234,13 +235,13 @@
             </div>
           </div>
 
-          <!-- VEO 3 (Google Gemini Omni 1.2 · 10s có tiếng · 500đ) -->
+          <!-- VEO 3.1 LITE (6s có tiếng · 300đ) -->
           <div id="veoArea" class="hidden mb-4 space-y-3">
             <div class="p-2.5 rounded-xl bg-teal-500/10 border border-teal-500/30 text-xs text-teal-200 flex items-center justify-between gap-2">
               <span class="flex items-center gap-1.5 font-semibold">
-                <i data-lucide="sparkles" class="w-4 h-4 text-teal-400 shrink-0"></i> Veo 3 · Video Google Có Tiếng (720p) (<span class="text-white font-bold">Gemini Omni 1.2</span>)
+                <i data-lucide="sparkles" class="w-4 h-4 text-teal-400 shrink-0"></i> Veo 3.1 Lite · Video Google Có Tiếng
               </span>
-              <span class="px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold">10 Giây · 500 đ</span>
+              <span class="px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold">6 Giây · 300 đ</span>
             </div>
 
             <div id="veoDropZone" onclick="document.getElementById('veoFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-teal-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
@@ -249,7 +250,7 @@
                 <div class="w-10 h-10 mx-auto rounded-full bg-teal-500/10 text-teal-400 flex items-center justify-center">
                   <i data-lucide="image-plus" class="w-5 h-5"></i>
                 </div>
-                <p class="text-xs font-medium text-gray-200">Chọn ảnh khung đầu cho Veo 3 (Không bắt buộc)</p>
+                <p class="text-xs font-medium text-gray-200">Chọn ảnh đầu vào cho Veo 3.1 Lite (Không bắt buộc)</p>
                 <p class="text-[11px] text-gray-500">Có thể tải ảnh hoặc để trống chỉ nhập Mô tả (Prompt) đều tạo được!</p>
               </div>
               <div id="veoImagePreviewContainer" class="hidden relative inline-block">
@@ -258,19 +259,6 @@
                   <i data-lucide="x" class="w-3 h-3"></i>
                 </button>
                 <p id="veoUploadStatusText" class="text-xs text-emerald-400 mt-1 font-medium">✓ Đã tải ảnh lên</p>
-              </div>
-            </div>
-
-            <div class="p-2.5 rounded-xl bg-gray-900/70 border border-gray-800 flex items-center justify-between text-xs">
-              <div class="flex items-center gap-2 text-gray-400">
-                <i data-lucide="git-commit-horizontal" class="w-4 h-4 text-teal-400"></i>
-                <span id="veoEndFrameStatusText">Thêm ảnh kết thúc / Khung cuối (Tùy chọn)</span>
-              </div>
-              <div>
-                <input type="file" id="veoEndFileInput" accept="image/*" class="hidden" onchange="handleVeoEndImageSelect(event)">
-                <button type="button" onclick="document.getElementById('veoEndFileInput').click()" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-medium transition">
-                  Chọn ảnh cuối
-                </button>
               </div>
             </div>
           </div>
@@ -329,21 +317,24 @@
             </div>
           </div>
 
-          <!-- CÀI ĐẶT VEO 3 (10 GIÂY · 500Đ · TỈ LỆ 9:16 & 16:9) -->
+          <!-- CÀI ĐẶT VEO 3.1 LITE (6 GIÂY · 300Đ · TỈ LỆ 9:16 & 16:9) -->
           <div id="veoSettingsSection" class="hidden space-y-3 pt-3 border-t border-gray-800">
+            <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800 flex items-center justify-between">
+              <span class="text-xs font-semibold text-teal-300 flex items-center gap-1.5">
+                ⏱️ Thời lượng Veo 3.1 Lite: <b class="text-white">6 Giây (Có tiếng)</b>
+              </span>
+              <span class="text-xs text-amber-400 font-bold">300 đ / lượt</span>
+            </div>
             <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
-              <div class="flex items-center justify-between mb-2">
-                <label class="text-xs font-semibold text-teal-300">Chọn Tỉ Lệ Khung Hình (Veo 3 · Gemini Omni 1.2 · 10s)</label>
-                <span class="text-[11px] text-amber-400 font-bold">500 đ / lượt</span>
-              </div>
+              <label class="block text-xs font-semibold text-teal-300 mb-2">Chọn Tỉ Lệ Khung Hình</label>
               <div class="grid grid-cols-2 gap-3">
-                <button type="button" onclick="setVeoRatio('16:9')" id="veoRatio169" class="py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
-                  <span>16:9</span>
-                  <span class="text-[10px] text-gray-400">Ngang (YouTube)</span>
-                </button>
                 <button type="button" onclick="setVeoRatio('9:16')" id="veoRatio916" class="py-2.5 rounded-xl border border-teal-500 bg-teal-500/15 text-teal-300 text-xs font-semibold flex flex-col items-center justify-center transition">
                   <span>9:16</span>
                   <span class="text-[10px] text-gray-400">Dọc (TikTok / Reels)</span>
+                </button>
+                <button type="button" onclick="setVeoRatio('16:9')" id="veoRatio169" class="py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
+                  <span>16:9</span>
+                  <span class="text-[10px] text-gray-400">Ngang (YouTube)</span>
                 </button>
               </div>
             </div>
@@ -874,10 +865,11 @@
       const promptSec = document.getElementById('promptSection');
       const generalSettings = document.getElementById('generalSettingsSection');
 
-      [tabImage, tabMotion, tabVeo].forEach(t => {
+      [tabImage, tabMotion].forEach(t => {
         if (t) t.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white';
       });
       if (tabGrok) tabGrok.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white';
+      if (tabVeo) tabVeo.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white';
 
       if (mode === 'image') {
         if (tabImage) tabImage.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-blue-600 text-white shadow';
@@ -910,7 +902,7 @@
         promptSec.classList.remove('hidden');
         generalSettings.classList.add('hidden');
       } else if (mode === 'veo') {
-        if (tabVeo) tabVeo.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-teal-600 text-white shadow';
+        if (tabVeo) tabVeo.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition bg-teal-600 text-white shadow';
         imageArea.classList.add('hidden');
         motionArea.classList.add('hidden');
         if (grokArea) grokArea.classList.add('hidden');
@@ -1196,7 +1188,7 @@
         return;
       }
       if (currentMode === 'veo') {
-        priceEl.textContent = '500 đ';
+        priceEl.textContent = '300 đ';
         return;
       }
       let basePrice = 150;
@@ -1323,231 +1315,10 @@
       } else if (currentMode === 'grok') {
         removeGrokImage();
       } else if (currentMode === 'veo') {
-        removeVeoImage();
-        veoEndImageUrl = null;
-        const veoEndIn = document.getElementById('veoEndFileInput');
-        if (veoEndIn) veoEndIn.value = '';
-        const veoEndSt = document.getElementById('veoEndFrameStatusText');
-        if (veoEndSt) veoEndSt.textContent = 'Thêm ảnh kết thúc / Khung cuối (Tùy chọn)';
-      } else if (currentMode === 'motion') {
-        motionCharKey = null;
-        motionVideoKey = null;
-        const mcIn = document.getElementById('motionCharInput');
-        const mvIn = document.getElementById('motionVideoInput');
-        const mcSt = document.getElementById('motionCharStatus');
-        const mvSt = document.getElementById('motionVideoStatus');
-        if (mcIn) mcIn.value = '';
-        if (mvIn) mvIn.value = '';
-        if (mcSt) mcSt.textContent = 'Chưa chọn ảnh';
-        if (mvSt) mvSt.textContent = 'Chưa chọn video (3s - 13s)';
-      }
-    }
-
-    async function handleEndFileSelect(e) {
-      if (!e.target.files?.[0]) return;
-      const file = e.target.files[0];
-      const status = document.getElementById('endFrameStatusText');
-      status.textContent = 'Đang tải...';
-
-      try {
-        const resData = await uploadFileDirectToR2(file);
-        if (resData.success && resData.data?.objects?.[0]?.objectKey) {
-          uploadedEndFrameKey = resData.data.objects[0].objectKey;
-          status.textContent = '✓ ' + file.name;
-        }
-      } catch (err) {
-        status.textContent = 'Lỗi';
-      }
-    }
-
-    async function handleMotionCharSelect(e) {
-      if (!e.target.files?.[0]) return;
-      const file = e.target.files[0];
-      const status = document.getElementById('motionCharStatus');
-      status.textContent = 'Đang tải...';
-      try {
-        const resData = await uploadFileDirectToR2(file);
-        if (resData.success && resData.data?.objects?.[0]?.objectKey) {
-          motionCharKey = resData.data.objects[0].objectKey;
-          status.innerHTML = '<span class="text-emerald-400 font-medium">✓ ' + file.name + '</span>';
-        }
-      } catch (err) {
-        status.textContent = 'Lỗi tải ảnh';
-      }
-    }
-
-    async function handleMotionVideoSelect(e) {
-      if (!e.target.files?.[0]) return;
-      const file = e.target.files[0];
-      const status = document.getElementById('motionVideoStatus');
-
-      // 1. Kiểm tra dung lượng (tối đa 100MB theo Kling AI)
-      if (file.size > 100 * 1024 * 1024) {
-        alert(`⚠️ Dung lượng video vượt quá 100MB (${(file.size / (1024*1024)).toFixed(1)}MB)! Kling AI chỉ cho phép video mẫu tối đa 100MB. Vui lòng chọn video nhẹ hơn.`);
-        e.target.value = '';
-        motionVideoKey = null;
-        return;
-      }
-
-      // 2. Kiểm tra độ dài thời lượng video bằng HTML5 video
-      status.innerHTML = '<span class="text-blue-400 font-medium">⏳ Đang đọc thông số video...</span>';
-      
-      const vEl = document.createElement('video');
-      vEl.preload = 'metadata';
-
-      const proceedUpload = async (duration) => {
-        // Kiểm tra thời lượng quá 13 giây
-        if (duration > 13.0) {
-          alert(`⚠️ Video mẫu vượt quá 13 giây (hiện tại: ${duration.toFixed(1)}s)! Kling AI quy định video mẫu Motion Control chỉ được dài từ 3 đến tối đa 13 giây. Vui lòng chọn video khác hoặc dùng điện thoại cắt video ngắn lại dưới 13 giây nhé!`);
-          status.innerHTML = '<span class="text-amber-400 font-semibold">⚠️ Video quá 13s (' + duration.toFixed(1) + 's). Hãy chọn video dưới 13 giây.</span>';
-          e.target.value = '';
-          motionVideoKey = null;
-          return;
-        }
-        if (duration < 2.5) {
-          alert(`⚠️ Video mẫu quá ngắn (${duration.toFixed(1)}s)! Kling AI yêu cầu video mẫu tối thiểu từ 3 giây trở lên.`);
-          status.innerHTML = '<span class="text-amber-400 font-semibold">⚠️ Video quá ngắn (<3s). Vui lòng chọn lại.</span>';
-          e.target.value = '';
-          motionVideoKey = null;
-          return;
-        }
-
-        // Thời lượng hợp lệ -> Tải video trực tiếp lên R2
-        status.innerHTML = '<span class="text-blue-400 font-medium">⏳ Đang tải video lên máy chủ (' + duration.toFixed(1) + 's, ' + (file.size / (1024*1024)).toFixed(1) + 'MB)... Vui lòng chờ!</span>';
-        try {
-          const resData = await uploadFileDirectToR2(file);
-          if (resData.success && resData.data?.objects?.[0]?.objectKey) {
-            motionVideoKey = resData.data.objects[0].objectKey;
-            status.innerHTML = '<span class="text-emerald-400 font-bold">✓ Đã nạp video: ' + file.name + ' (' + duration.toFixed(1) + 's)</span>';
-          } else {
-            const errStr = resData.error || resData.message || 'Lỗi xử lý file từ máy chủ';
-            status.innerHTML = '<span class="text-red-400 font-medium">❌ Tải lỗi: ' + errStr + '</span>';
-            alert('Lỗi tải video mẫu: ' + errStr);
-          }
-        } catch (err) {
-          status.innerHTML = '<span class="text-red-400 font-medium">❌ Lỗi kết nối mạng khi tải video!</span>';
-          alert('Không thể tải video mẫu do đường truyền mạng gián đoạn. Vui lòng thử lại!');
-        }
-      };
-
-      vEl.onloadedmetadata = () => {
-        window.URL.revokeObjectURL(vEl.src);
-        proceedUpload(vEl.duration);
-      };
-
-      vEl.onerror = () => {
-        // Trình duyệt không đọc được metadata -> vẫn cho phép tải lên bình thường
-        status.innerHTML = '<span class="text-blue-400">⏳ Đang tải video lên máy chủ...</span>';
-        uploadFileDirectToR2(file)
-          .then(resData => {
-            if (resData.success && resData.data?.objects?.[0]?.objectKey) {
-              motionVideoKey = resData.data.objects[0].objectKey;
-              status.innerHTML = '<span class="text-emerald-400 font-bold">✓ Đã nạp video: ' + file.name + '</span>';
-            } else {
-              status.innerHTML = '<span class="text-red-400">❌ ' + (resData.error || 'Lỗi tải video') + '</span>';
-            }
-          })
-          .catch(() => { status.innerHTML = '<span class="text-red-400">❌ Lỗi kết nối mạng</span>'; });
-      };
-
-      vEl.src = URL.createObjectURL(file);
-    }
-
-    // BẮT ĐẦU TẠO VIDEO (YÊU CẦU ĐĂNG NHẬP & TRỪ TIỀN)
-    async function startGeneration() {
-      // 1. Kiểm tra đăng nhập
-      if (!currentUser) {
-        openAuthModal('login');
-        return;
-      }
-
-      let prompt = document.getElementById('promptInput').value.trim();
-
-      if (currentMode === 'text') {
-        if (!prompt) {
-          alert('Vui lòng nhập mô tả video (Prompt)!');
-          return;
-        }
-      } else if (currentMode === 'image') {
-        const selModel = document.getElementById('modelSelect').value;
-        if (!uploadedImageKey && !prompt) {
-          alert('Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) trước khi tạo video!');
-          return;
-        }
-        if (!uploadedImageKey && selModel === '2.1') {
-          alert('Model Kling 2.1 bắt buộc phải có ảnh gốc. Để tạo video chỉ từ câu lệnh (Prompt), vui lòng chọn Kling 4.0 Flash, 4.0 Pro, 3.0 hoặc 2.6!');
-          return;
-        }
-        if (!prompt) prompt = "Nhân vật và cảnh vật chuyển động mượt mà, sống động";
-      } else if (currentMode === 'motion') {
-        if (!motionCharKey || !motionVideoKey) {
-          alert('Vui lòng chọn đủ cả Ảnh Nhân Vật và Video Mẫu!');
-          return;
-        }
-        prompt = "Nhân vật chuyển động theo video mẫu";
-      } else if (currentMode === 'grok') {
-        if (!grokImageUrl && !prompt) {
-          alert('Vui lòng chọn ảnh hoặc nhập câu lệnh (Prompt) cho Grok Video!');
-          return;
-        }
-        if (!prompt) prompt = "Chuyển động tự nhiên, mượt mà, sắc nét";
-        const effectiveRatio = grokAspectRatio === 'auto'
-          ? (grokImageUrl ? grokDetectedRatio : '9:16')
-          : grokAspectRatio;
-        const token = localStorage.getItem('xenoecom_auth_token');
-        setUIGenerating(true);
-        try {
-          const res = await fetch('/api/grok/create-video', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ' + token
-            },
-            body: JSON.stringify({
-              prompt: prompt,
-              imageUrl: grokImageUrl || '',
-              aspectRatio: effectiveRatio,
-              duration: grokDuration
-            })
-          });
-          const data = await res.json();
-          if (data.success && data.callId) {
-            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Grok Video ' + grokDuration + 's!';
-            document.getElementById('loadingStepDesc').textContent = 'Tỉ lệ: ' + effectiveRatio + ' · Mã lệnh: ' + data.callId;
-            if (data.remainingBalance !== undefined) {
-              currentUser.balance = data.remainingBalance;
-              document.getElementById('userBalanceText').textContent = Number(data.remainingBalance).toLocaleString('vi-VN') + ' đ';
-            }
-            pollGrokJobStatus(data.callId, '[Grok ' + grokDuration + 's] ' + prompt);
-            loadUserVideos();
-            const genBtn = document.getElementById('btnGenerate');
-            const genBtnText = document.getElementById('btnGenerateText');
-            const hintBox = document.getElementById('multiJobHint');
-            if (genBtn) genBtn.disabled = false;
-            if (genBtnText) genBtnText.textContent = '➕ Tạo Thêm Video Khác Ngay';
-            if (hintBox) hintBox.classList.remove('hidden');
-            resetCreationInputs();
-            openCreateMoreModal();
-          } else {
-            if (data.error === 'INSUFFICIENT_BALANCE') {
-              alert(data.message || 'Số dư không đủ! Lượt Grok Video 6s cần 300 đ.');
-              openDepositModal();
-            } else {
-              alert('Không thể tạo Grok Video: ' + (data.message || data.error || 'Lỗi không xác định'));
-            }
-            setUIGenerating(false);
-          }
-        } catch (err) {
-          alert('Lỗi kết nối khi gửi yêu cầu Grok Video!');
-          setUIGenerating(false);
-        }
-        return;
-      } else if (currentMode === 'veo') {
         const imgs = [];
         if (veoImageUrl) imgs.push(veoImageUrl);
-        if (veoEndImageUrl) imgs.push(veoEndImageUrl);
         if (!prompt && imgs.length === 0) {
-          alert('Vui lòng nhập mô tả video (Prompt) hoặc chọn ảnh đầu vào cho Veo 3!');
+          alert('Vui lòng nhập mô tả video (Prompt) hoặc chọn ảnh đầu vào cho Veo 3.1 Lite!');
           return;
         }
         if (!prompt) prompt = "Chuyển động tự nhiên, sống động, có âm thanh chân thực";
@@ -1568,13 +1339,13 @@
           });
           const data = await res.json();
           if (data.success && data.callId) {
-            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Veo 3 (10s Có Tiếng)!';
+            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Veo 3.1 Lite (6s Có Tiếng)!';
             document.getElementById('loadingStepDesc').textContent = 'Mã lệnh: ' + data.callId;
             if (data.remainingBalance !== undefined) {
               currentUser.balance = data.remainingBalance;
               document.getElementById('userBalanceText').textContent = Number(data.remainingBalance).toLocaleString('vi-VN') + ' đ';
             }
-            pollGrokJobStatus(data.callId, '[Veo 3 10s] ' + prompt);
+            pollGrokJobStatus(data.callId, '[Veo 3.1 Lite 6s] ' + prompt);
             loadUserVideos();
             const genBtn = document.getElementById('btnGenerate');
             const genBtnText = document.getElementById('btnGenerateText');
@@ -1586,10 +1357,10 @@
             openCreateMoreModal();
           } else {
             if (data.error === 'INSUFFICIENT_BALANCE') {
-              alert(data.message || 'Số dư không đủ! Lượt Veo 3 (10s) cần 500 đ.');
+              alert(data.message || 'Số dư không đủ! Lượt Veo 3.1 Lite (6s) cần 300 đ.');
               openDepositModal();
             } else {
-              alert('Không thể tạo Veo 3: ' + (data.message || data.error || 'Lỗi không xác định'));
+              alert('Không thể tạo Veo 3.1 Lite: ' + (data.message || data.error || 'Lỗi không xác định'));
             }
             setUIGenerating(false);
           }
@@ -1701,7 +1472,7 @@
               checkAuth();
             } else {
               stepTitle.textContent = isVeo
-                ? 'Veo 3 đang render video 10s có tiếng...'
+                ? 'Veo 3.1 Lite đang render video 6s có tiếng...'
                 : ('Grok AI đang render video ' + durLabel + ' (1080p)...');
               stepDesc.textContent = isVeo
                 ? 'Đang xử lý khung hình & âm thanh Google AI'
@@ -2049,7 +1820,12 @@
       }
 
       textEl.textContent = txt;
-      const showBtn = Boolean((cfg.announcementBtnText || '').trim() && currentAnnouncementTab && (currentAnnouncementTab !== 'grok' || cfg.showGrok !== false));
+      const showBtn = Boolean(
+        (cfg.announcementBtnText || '').trim() &&
+        currentAnnouncementTab &&
+        (currentAnnouncementTab !== 'grok' || cfg.showGrok !== false) &&
+        (currentAnnouncementTab !== 'veo' || cfg.showVeo !== false)
+      );
       if (btnEl && btnLabel) {
         if (showBtn) {
           btnLabel.textContent = cfg.announcementBtnText.trim();
@@ -2085,23 +1861,33 @@
         if (!cfg || !cfg.success) return;
         const tabBar = document.getElementById('mainModeTabs');
         const tabGrok = document.getElementById('tabGrok');
+        const tabVeo = document.getElementById('tabVeo');
         const showGrok = cfg.showGrok !== false;
+        const showVeo = cfg.showVeo !== false;
         if (tabGrok) {
           tabGrok.style.display = showGrok ? '' : 'none';
           if (showGrok) tabGrok.classList.remove('hidden');
           else tabGrok.classList.add('hidden');
         }
+        if (tabVeo) {
+          tabVeo.style.display = showVeo ? '' : 'none';
+          if (showVeo) tabVeo.classList.remove('hidden');
+          else tabVeo.classList.add('hidden');
+        }
         if (tabBar) {
-          tabBar.classList.remove('grid-cols-2', 'grid-cols-3');
-          tabBar.classList.add(showGrok ? 'grid-cols-3' : 'grid-cols-2');
+          const visibleCount = 2 + (showGrok ? 1 : 0) + (showVeo ? 1 : 0);
+          tabBar.classList.remove('grid-cols-2', 'grid-cols-3', 'grid-cols-4');
+          tabBar.classList.add(visibleCount === 4 ? 'grid-cols-4' : (visibleCount === 3 ? 'grid-cols-3' : 'grid-cols-2'));
         }
         if (isInitial || !initialConfigApplied) {
           initialConfigApplied = true;
           let targetTab = cfg.defaultTab || 'image';
           if (!showGrok && targetTab === 'grok') targetTab = 'image';
+          if (!showVeo && targetTab === 'veo') targetTab = 'image';
           switchMode(targetTab);
-        } else if (!showGrok && currentMode === 'grok') {
-          switchMode('image');
+        } else {
+          if (!showGrok && currentMode === 'grok') switchMode('image');
+          if (!showVeo && currentMode === 'veo') switchMode('image');
         }
         renderAnnouncementBanner(cfg);
       } catch (e) {}
