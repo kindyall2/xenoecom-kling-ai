@@ -32,11 +32,13 @@ API_BASE = "https://klinggiare.com"
 API_KEY = os.environ.get("KLING_API_KEY", "kling_sk_6bV7-Nvtk9GruKUDL-uMl0OfUXQEldZt_3lQF0MyLhE")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Theanh2025@")
 
-# Cấu hình Grok Video (CinAI.tv MCP API - tự xoay vòng & tự xoá key hết credit)
+# Cấu hình Grok Video & Veo 3.1 Lite (CinAI.tv MCP API - tự xoay vòng & tự xoá key hết credit)
 CINAI_TV_MCP_URL = "https://api.cinai.tv/api/mcp"
 GROK_TV_MODEL_ID = "6a30db1d92bbf9d79700005a"
+VEO_TV_MODEL_ID = "6b1d56dfd92aacb810000949"
 GROK_TV_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 GROK_PRICE_6S = 300
+VEO_PRICE_6S = 300
 GROK_PRICE_10S = 500
 GROK_PRICE_15S = 700
 
@@ -171,6 +173,22 @@ class CinaiTvMcpClient:
             args["image_urls"] = image_urls
         return self.call_tool("generate", args, timeout=60)
 
+    def generate_veo_lite_video(self, prompt, aspect_ratio="9:16", image_urls=None):
+        args = {
+            "model_id": VEO_TV_MODEL_ID,
+            "prompt": prompt,
+            "idempotency_key": f"veo-{uuid.uuid4().hex}",
+            "settings": {
+                "duration": "6s",
+                "aspect_ratio": str(aspect_ratio),
+                "download_resolution": "720p",
+                "no_watermark": True,
+            },
+        }
+        if image_urls:
+            args["image_urls"] = image_urls
+        return self.call_tool("generate", args, timeout=60)
+
     def get_job(self, job_id):
         return self.call_tool("get_job", {"job_id": str(job_id)}, timeout=25)
 
@@ -193,13 +211,13 @@ def is_cinai_key_exhausted_error(err_str):
 
 
 def auto_hide_grok_if_empty():
-    """Tự động ẩn tab Grok Video (và chuyển tab mặc định về Ảnh Sang Video nếu đang chọn Grok) khi kho hết sạch key active."""
+    """Tự động ẩn tab Grok Video & Veo 3.1 Lite (và chuyển tab mặc định về Ảnh Sang Video nếu đang chọn) khi kho hết sạch key active."""
     try:
         if not db.get_active_grok_keys():
             cfg = db.get_site_config()
-            if cfg.get("showGrok", True):
-                new_tab = "image" if cfg.get("defaultTab") == "grok" else cfg.get("defaultTab", "image")
-                db.save_site_config(default_tab=new_tab, show_grok=False)
+            if cfg.get("showGrok", True) or cfg.get("showVeo", True):
+                new_tab = "image" if cfg.get("defaultTab") in ("grok", "veo") else cfg.get("defaultTab", "image")
+                db.save_site_config(default_tab=new_tab, show_grok=False, show_veo=False)
                 return True
     except Exception as e:
         print("[GROK] auto_hide_grok_if_empty error:", e)
@@ -923,6 +941,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 cfg = db.save_site_config(
                     default_tab=data.get("defaultTab") if "defaultTab" in data else None,
                     show_grok=data.get("showGrok") if "showGrok" in data else None,
+                    show_veo=data.get("showVeo") if "showVeo" in data else None,
                     announcement_text=data.get("announcementText") if "announcementText" in data else None,
                     announcement_btn_text=data.get("announcementBtnText") if "announcementBtnText" in data else None,
                     announcement_btn_tab=data.get("announcementBtnTab") if "announcementBtnTab" in data else None,
@@ -949,8 +968,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         cli = CinaiTvMcpClient(kval)
                         info = cli.whoami()
                         bal = extract_cinai_tv_credits(info)
-                        # Grok 6s tốn ~30 credits -> dưới 30 credits không đủ tạo video nữa -> tự xoá luôn
-                        if bal is not None and bal < 30:
+                        # Veo 3.1 Lite 6s tốn ~20 credits, Grok 6s tốn ~30 credits -> dưới 20 credits không tạo được gì nữa -> tự xoá luôn
+                        if bal is not None and bal < 20:
                             db.delete_grok_key(kid)
                             return ("removed", 0.0)
                         bal_txt = str(int(bal)) if (bal is not None and bal.is_integer()) else (str(bal) if bal is not None else "?")
@@ -1161,7 +1180,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 self.send_json(500, {"success": False, "error": str(e)})
             return
-        # API VEO 3: Tạo video Veo 3 (Gemini Omni 1.2 · 10s có tiếng · 500đ · dùng chung kho Key CinAI)
+        # API VEO 3.1 LITE: Tạo video Veo 3.1 Lite qua CinAI.tv MCP (6s có tiếng · 300đ · dùng chung kho Key cinai_sk_...)
         if path == "/api/veo/create-video":
             user = self.get_authenticated_user()
             if not user:
@@ -1171,7 +1190,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 req_data = json.loads(body.decode("utf-8"))
                 prompt = (req_data.get("prompt") or "").strip()
-                image_urls = [u.strip() for u in (req_data.get("imageUrls") or []) if isinstance(u, str) and u.strip()][:2]
+                image_urls = [u.strip() for u in (req_data.get("imageUrls") or []) if isinstance(u, str) and u.strip()][:1]
                 aspect_ratio = req_data.get("aspectRatio") or "9:16"
                 if aspect_ratio not in ("16:9", "9:16"):
                     aspect_ratio = "9:16"
@@ -1180,80 +1199,100 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     if image_urls:
                         prompt = "Chuyển động tự nhiên, sống động, có âm thanh chân thực"
                     else:
-                        self.send_json(400, {"success": False, "error": "Vui lòng nhập mô tả video (Prompt) hoặc tải lên ảnh đầu vào cho Veo 3!"})
+                        self.send_json(400, {"success": False, "error": "Vui lòng nhập mô tả video (Prompt) hoặc tải lên ảnh đầu vào cho Veo 3.1 Lite!"})
                         return
 
-                cost = VEO_VIDEO_PRICE
+                cost = VEO_PRICE_6S
                 if user["balance"] < cost:
                     self.send_json(402, {
                         "success": False,
                         "error": "INSUFFICIENT_BALANCE",
-                        "message": f"Số dư của bạn không đủ ({user['balance']} đ). Lượt Veo 3 (10s có tiếng) cần {cost} đ. Vui lòng nạp thêm tiền!"
+                        "message": f"Số dư của bạn không đủ ({user['balance']} đ). Lượt Veo 3.1 Lite (6s có tiếng) cần {cost} đ. Vui lòng nạp thêm tiền!"
                     })
                     return
 
                 candidates = db.get_active_grok_keys()
                 if not candidates:
+                    auto_hide_grok_if_empty()
                     self.send_json(503, {
                         "success": False,
-                        "error": "Kho máy chủ Veo 3 / Grok tạm thời hết lượt khả dụng. Vui lòng liên hệ Admin nạp thêm hoặc thử lại sau ít phút!"
+                        "error": "Kho máy chủ Veo 3.1 Lite / Grok tạm thời hết key khả dụng (hệ thống đã tự ẩn). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
                     })
                     return
 
+                # Xoay vòng (Round-Robin) qua tất cả key trong kho
+                with GROK_RR_LOCK:
+                    start_idx = GROK_RR_INDEX % len(candidates)
+                    GROK_RR_INDEX += 1
+                candidates = candidates[start_idx:] + candidates[:start_idx]
+
                 # Trừ tiền khách trước
                 new_balance = db.adjust_user_balance(user["id"], -cost)
+                min_credits_needed = 20
 
-                veo_input = {
-                    "prompt": prompt,
-                    "aspect_ratio": aspect_ratio,
-                }
-                if image_urls:
-                    veo_input["mode"] = "image"
-                    veo_input["image_urls"] = image_urls
-                else:
-                    veo_input["mode"] = "text"
-                    veo_input["duration"] = "10"
-
-                req_payload = {
-                    "model": VEO_MODEL_SLUG,
-                    "input": veo_input,
-                }
-
-                last_err = "Không thể tạo video Veo 3 lúc này"
+                last_err = "Không thể tạo video Veo 3.1 Lite lúc này"
                 for k in candidates:
-                    st_code, cdata = cinai_json_request("POST", "/calls", k["api_key"], req_payload, timeout=60)
-                    call_obj = None
-                    if isinstance(cdata, dict):
-                        call_obj = (cdata.get("data") or {}).get("call") if isinstance(cdata.get("data"), dict) else cdata.get("call")
-                    if st_code in (200, 201, 202) and isinstance(call_obj, dict) and call_obj.get("id"):
-                        call_id = str(call_obj["id"])
-                        # Đánh dấu bỏ luôn key này sau khi đã dùng 15 credits cho 1 video
-                        db.mark_grok_key_status(k["id"], "used", "Đã dùng (Veo 3 10s) - Tự động bỏ")
-                        db.add_grok_video(user["id"], call_id, f"[Veo 3 10s] {prompt}", cost, k["api_key"])
+                    try:
+                        cli = CinaiTvMcpClient(k["api_key"])
+                        info = cli.whoami()
+                        bal = extract_cinai_tv_credits(info)
+                        if bal is not None and bal < min_credits_needed:
+                            db.delete_grok_key(k["id"])
+                            last_err = f"Key chỉ còn {bal} credits -> đang tự chuyển sang key kế tiếp"
+                            continue
+
+                        gen_res = cli.generate_veo_lite_video(
+                            prompt=prompt,
+                            aspect_ratio=aspect_ratio,
+                            image_urls=image_urls if image_urls else None,
+                        )
+                        job_id = str(gen_res.get("job_id") or gen_res.get("id") or "").strip()
+                        if not job_id:
+                            raise RuntimeError(f"Không nhận được mã tác vụ từ Veo 3.1 Lite: {gen_res}")
+
+                        # Đợi 5 giây xác nhận estimate_cost từ cinai.tv
+                        time.sleep(5)
+                        try:
+                            st_check = cli.get_job(job_id)
+                            cst = str(st_check.get("status") or st_check.get("state") or "").lower()
+                            if cst in ("failed", "error", "canceled", "cancelled"):
+                                err_msg = str(st_check.get("error") or st_check.get("message") or st_check)
+                                if is_cinai_key_exhausted_error(err_msg) or "estimate_cost" in err_msg.lower():
+                                    db.delete_grok_key(k["id"])
+                                    last_err = f"Key không đủ credit ({err_msg}) -> đã tự xoay key"
+                                    continue
+                                raise RuntimeError(err_msg)
+                        except RuntimeError:
+                            raise
+                        except Exception:
+                            pass
+
+                        if bal is not None:
+                            est_left = max(0, int(bal - min_credits_needed))
+                            db.mark_grok_key_status(k["id"], "active", f"Còn ~{est_left} credits")
+
+                        db.add_grok_video(user["id"], job_id, f"[Veo 3.1 Lite 6s] {prompt}", cost, k["api_key"])
                         self.send_json(200, {
                             "success": True,
-                            "callId": call_id,
+                            "callId": job_id,
                             "remainingBalance": new_balance,
                         })
                         return
-
-                    err_txt = str(cdata).lower()
-                    if st_code in (401, 402, 403) or "credit" in err_txt or "insufficient" in err_txt or "unauthorized" in err_txt or "invalid" in err_txt:
-                        db.mark_grok_key_status(k["id"], "invalid", f"Lỗi key (HTTP {st_code})")
-                        last_err = f"Key hết hạn hoặc không đủ 15 credits (HTTP {st_code})"
-                        continue
-                    else:
-                        last_err = (cdata.get("error") if isinstance(cdata, dict) else None) or f"Lỗi máy chủ Veo 3 (HTTP {st_code})"
+                    except Exception as api_err:
+                        err_s = str(api_err)
+                        if is_cinai_key_exhausted_error(err_s) or "estimate_cost" in err_s.lower():
+                            db.delete_grok_key(k["id"])
+                            last_err = f"Key hết credit/lỗi (đã tự xoá): {err_s}"
+                            continue
+                        last_err = err_s
                         break
 
-                # Hoàn tiền ngay nếu không tạo được video + tự ẩn tab Grok nếu đã hết sạch key active
                 auto_hide_grok_if_empty()
                 db.adjust_user_balance(user["id"], cost)
                 self.send_json(500, {"success": False, "error": str(last_err)})
             except Exception as e:
                 self.send_json(500, {"success": False, "error": str(e)})
             return
-
         # API ADMIN: Nạp / Cộng / Trừ tiền khách hàng (/api/admin/users/adjust-balance)
         if path == "/api/admin/users/adjust-balance":
             if not self.is_admin_authenticated():
