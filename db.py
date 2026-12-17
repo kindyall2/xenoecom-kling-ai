@@ -437,11 +437,12 @@ def clear_used_grok_keys():
             print("[DB] Supabase clear_used_grok_keys error:", e)
     return False
 
-# 5c. Cấu hình giao diện Web (Tab mặc định & Bật/Tắt Grok Video — lưu vĩnh viễn trên Supabase)
+# 5c. Cấu hình giao diện Web (Tab mặc định, Bật/Tắt Grok & Veo 3.1 Lite & Thông báo Admin — lưu vĩnh viễn trên Supabase)
 def get_site_config():
     cfg = {
         "defaultTab": "image",
         "showGrok": True,
+        "showVeo": True,
         "announcementText": "",
         "announcementBtnText": "Tạo ngay Grok",
         "announcementBtnTab": "grok",
@@ -452,15 +453,17 @@ def get_site_config():
             rows = s_req("grok_api_keys?api_key=eq.__SITE_CONFIG__&select=id,note&limit=1") or []
             if rows and rows[0].get("note"):
                 saved = json.loads(rows[0]["note"])
-                if saved.get("defaultTab") in ("image", "grok", "motion"):
+                if saved.get("defaultTab") in ("image", "grok", "veo", "motion"):
                     cfg["defaultTab"] = saved["defaultTab"]
                 if "showGrok" in saved:
                     cfg["showGrok"] = bool(saved["showGrok"])
+                if "showVeo" in saved:
+                    cfg["showVeo"] = bool(saved["showVeo"])
                 if "announcementText" in saved:
                     cfg["announcementText"] = str(saved.get("announcementText") or "")
                 if "announcementBtnText" in saved:
                     cfg["announcementBtnText"] = str(saved.get("announcementBtnText") or "")
-                if saved.get("announcementBtnTab") in ("grok", "image", "motion", ""):
+                if saved.get("announcementBtnTab") in ("grok", "veo", "image", "motion", ""):
                     cfg["announcementBtnTab"] = saved["announcementBtnTab"]
                 if "announcementId" in saved:
                     cfg["announcementId"] = str(saved.get("announcementId") or "")
@@ -468,15 +471,21 @@ def get_site_config():
             print("[DB] Supabase get_site_config error:", e)
     if not cfg["showGrok"] and cfg["defaultTab"] == "grok":
         cfg["defaultTab"] = "image"
+    if not cfg["showVeo"] and cfg["defaultTab"] == "veo":
+        cfg["defaultTab"] = "image"
     return cfg
 
-def save_site_config(default_tab=None, show_grok=None, announcement_text=None, announcement_btn_text=None, announcement_btn_tab=None):
+def save_site_config(default_tab=None, show_grok=None, show_veo=None, announcement_text=None, announcement_btn_text=None, announcement_btn_tab=None):
     cfg = get_site_config()
     if default_tab is not None:
-        cfg["defaultTab"] = default_tab if default_tab in ("image", "grok", "motion") else "image"
+        cfg["defaultTab"] = default_tab if default_tab in ("image", "grok", "veo", "motion") else "image"
     if show_grok is not None:
         cfg["showGrok"] = bool(show_grok)
+    if show_veo is not None:
+        cfg["showVeo"] = bool(show_veo)
     if not cfg["showGrok"] and cfg["defaultTab"] == "grok":
+        cfg["defaultTab"] = "image"
+    if not cfg["showVeo"] and cfg["defaultTab"] == "veo":
         cfg["defaultTab"] = "image"
     if announcement_text is not None:
         new_txt = str(announcement_text).strip()
@@ -486,7 +495,7 @@ def save_site_config(default_tab=None, show_grok=None, announcement_text=None, a
     if announcement_btn_text is not None:
         cfg["announcementBtnText"] = str(announcement_btn_text).strip()
     if announcement_btn_tab is not None:
-        cfg["announcementBtnTab"] = announcement_btn_tab if announcement_btn_tab in ("grok", "image", "motion", "") else "grok"
+        cfg["announcementBtnTab"] = announcement_btn_tab if announcement_btn_tab in ("grok", "veo", "image", "motion", "") else "grok"
 
     if is_supabase_enabled():
         try:
