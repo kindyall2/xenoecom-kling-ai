@@ -36,6 +36,7 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Theanh2025@")
 CINAI_TV_MCP_URL = "https://api.cinai.tv/api/mcp"
 GROK_TV_MODEL_ID = "6a30db1d92bbf9d79700005a"
 GROK_TV_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+GROK_PRICE_6S = 300
 GROK_PRICE_10S = 500
 GROK_PRICE_15S = 700
 
@@ -948,8 +949,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         cli = CinaiTvMcpClient(kval)
                         info = cli.whoami()
                         bal = extract_cinai_tv_credits(info)
-                        # Grok 10s tốn 60 credits, 15s tốn 90 credits -> dưới 60 credits không đủ tạo video nào nữa -> tự xoá luôn
-                        if bal is not None and bal < 60:
+                        # Grok 6s tốn ~30 credits -> dưới 30 credits không đủ tạo video nữa -> tự xoá luôn
+                        if bal is not None and bal < 30:
                             db.delete_grok_key(kid)
                             return ("removed", 0.0)
                         bal_txt = str(int(bal)) if (bal is not None and bal.is_integer()) else (str(bal) if bal is not None else "?")
@@ -1036,7 +1037,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(500, {"success": False, "error": str(e)})
             return
 
-        # API GROK: Tạo video Grok qua CinAI.tv MCP (10s=500đ, 15s=700đ, cố định 720p, tự xoá key hết credit)
+        # API GROK: Tạo video Grok qua CinAI.tv MCP (6s=300đ, cố định 720p, tự xoá key hết credit)
         if path == "/api/grok/create-video":
             user = self.get_authenticated_user()
             if not user:
@@ -1050,7 +1051,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 aspect_ratio = str(req_data.get("aspectRatio") or "9:16").strip()
                 if aspect_ratio not in ("9:16", "2:3", "1:1", "3:2", "16:9"):
                     aspect_ratio = "9:16"
-                grok_duration = 10 if int(req_data.get("duration", 10)) == 10 else 15
+                # CinAI.tv Free plan cố định 6 giây (~30 credits)
+                grok_duration = 6
 
                 if not image_url and not prompt:
                     self.send_json(400, {"success": False, "error": "Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) cho Grok Video!"})
@@ -1058,7 +1060,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 if not prompt:
                     prompt = "Chuyển động tự nhiên, mượt mà, sắc nét"
 
-                cost = GROK_PRICE_10S if grok_duration == 10 else GROK_PRICE_15S
+                cost = GROK_PRICE_6S
                 if user["balance"] < cost:
                     self.send_json(402, {
                         "success": False,
@@ -1086,8 +1088,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
                 # Trừ tiền khách trước
                 new_balance = db.adjust_user_balance(user["id"], -cost)
-                # Giá thực tế trên cinai.tv: Grok 10s = 60 credits, Grok 15s = 90 credits
-                min_credits_needed = 60 if grok_duration == 10 else 90
+                # Giá thực tế trên cinai.tv: Grok 6s = ~30 credits
+                min_credits_needed = 30
 
                 last_err = "Không thể tạo Grok Video lúc này"
                 for k in candidates:
@@ -1097,13 +1099,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         info = cli.whoami()
                         bal = extract_cinai_tv_credits(info)
                         if bal is not None and bal < min_credits_needed:
-                            if bal < 60:
-                                # Dưới 60 credits không đủ tạo cả video 10s -> tự xoá hẳn key khỏi kho
-                                db.delete_grok_key(k["id"])
-                            else:
-                                # Còn 60..89 credits: giữ lại cho video 10s, bỏ qua khi khách tạo 15s
-                                bal_txt = str(int(bal)) if bal.is_integer() else str(bal)
-                                db.mark_grok_key_status(k["id"], "active", f"Còn {bal_txt} credits (chỉ đủ 10s)")
+                            # Dưới 30 credits không đủ tạo video 6s -> tự xoá hẳn key khỏi kho
+                            db.delete_grok_key(k["id"])
                             last_err = f"Key chỉ còn {bal} credits -> đang tự chuyển sang key kế tiếp"
                             continue
 
