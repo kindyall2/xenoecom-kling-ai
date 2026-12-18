@@ -35,8 +35,13 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Theanh2025@")
 
 # Cấu hình Muse Video (SangTao.ai API v2 - tự xoay vòng & tự xoá key hết credit)
 SANGTAO_API_BASE = "https://api.sangtao.ai/v2"
-MUSE_PRICE_MAP = {10: 400, 20: 800, 30: 1200}
-MUSE_CREDIT_MAP = {10: 4.0, 20: 8.0, 30: 12.0}
+MUSE_MIN_DURATION = 6
+MUSE_MAX_DURATION = 30
+MUSE_PRICE_PER_SEC = 40      # 40đ/giây -> 6s=240đ, 10s=400đ, 15s=600đ, 20s=800đ, 30s=1.200đ
+MUSE_CREDIT_PER_SEC = 0.4    # 0.4 credit/giây -> 6s=2.4cr, 10s=4cr, 30s=12cr
+MUSE_MIN_KEY_CREDITS = 2.4   # Dưới 2.4 credits không tạo được video 6s nào nữa -> tự xoá key
+MUSE_PRICE_MAP = {d: d * MUSE_PRICE_PER_SEC for d in range(MUSE_MIN_DURATION, MUSE_MAX_DURATION + 1)}
+MUSE_CREDIT_MAP = {d: round(d * MUSE_CREDIT_PER_SEC, 1) for d in range(MUSE_MIN_DURATION, MUSE_MAX_DURATION + 1)}
 
 # Cấu hình Grok Video & Veo 3.1 Lite (legacy - giữ tương thích cho lịch sử video cũ)
 CINAI_TV_MCP_URL = "https://api.cinai.tv/api/mcp"
@@ -1139,8 +1144,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     try:
                         cli = SangTaoMuseClient(kval)
                         bal = cli.get_balance()
-                        # Muse Video 10s tốn 4 credits -> dưới 4 credits không tạo được video nào nữa -> tự xoá luôn
-                        if bal < 4.0:
+                        # Muse Video tối thiểu 6s tốn 2.4 credits -> dưới 2.4 credits không tạo được video nào nữa -> tự xoá luôn
+                        if bal < MUSE_MIN_KEY_CREDITS:
                             db.delete_grok_key(kid)
                             return ("removed", 0.0)
                         bal_txt = str(int(bal)) if float(bal).is_integer() else f"{bal:.1f}"
@@ -1245,8 +1250,11 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 aspect_ratio = str(req_data.get("aspectRatio") or "9:16").strip()
                 if aspect_ratio not in ("9:16", "3:4", "1:1", "4:3", "16:9", "21:9"):
                     aspect_ratio = "9:16"
-                req_dur = int(req_data.get("duration") or 10)
-                muse_duration = req_dur if req_dur in (10, 20, 30) else 10
+                try:
+                    req_dur = int(req_data.get("duration") or 10)
+                except Exception:
+                    req_dur = 10
+                muse_duration = max(MUSE_MIN_DURATION, min(MUSE_MAX_DURATION, req_dur))
 
                 if not image_urls and not prompt:
                     self.send_json(400, {"success": False, "error": "Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) cho Muse 2 (Vip)!"})
@@ -1257,8 +1265,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 # Tự động gắn thêm "1080p full HD" vào prompt gửi sang Muse nếu khách chưa nhập (giúp hình nét hơn, không tốn thêm credit)
                 muse_prompt = prompt if re.search(r"\b(1080p|full\s*hd)\b", prompt, re.IGNORECASE) else f"{prompt}, 1080p full HD"
 
-                cost = MUSE_PRICE_MAP[muse_duration]
-                min_credits = MUSE_CREDIT_MAP[muse_duration]
+                cost = muse_duration * MUSE_PRICE_PER_SEC
+                min_credits = round(muse_duration * MUSE_CREDIT_PER_SEC, 1)
                 if user["balance"] < cost:
                     self.send_json(402, {
                         "success": False,
@@ -1287,7 +1295,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     else:
                         rot_paid = []
 
-                if muse_duration == 10:
+                if muse_duration <= 10:
                     candidates = rot_free_10s + rot_paid
                     if not candidates:
                         auto_hide_grok_if_empty()
@@ -1308,7 +1316,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         else:
                             self.send_json(503, {
                                 "success": False,
-                                "error": f"Kho API Trả phí (dùng cho {muse_duration}s) đang tạm hết key. Quý khách vui lòng chọn 10s (vẫn hoạt động bình thường) hoặc dùng Ảnh Sang Video!"
+                                "error": f"Kho API Trả phí (dùng cho video trên 10s) đang tạm hết key. Quý khách vui lòng kéo thời lượng từ 6s–10s (vẫn hoạt động bình thường) hoặc dùng Ảnh Sang Video!"
                             })
                         return
 
@@ -1321,7 +1329,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         cli = SangTaoMuseClient(k["api_key"])
                         bal = cli.get_balance()
                         if bal < min_credits:
-                            if bal < 4.0:
+                            if bal < MUSE_MIN_KEY_CREDITS:
                                 db.delete_grok_key(k["id"])
                             else:
                                 bal_txt = str(int(bal)) if float(bal).is_integer() else f"{bal:.1f}"
