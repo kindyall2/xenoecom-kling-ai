@@ -394,24 +394,27 @@
         </div>
       </div>
 
-      <!-- KHO API KEY MUSE 2 (VIP) (SANGTAO.AI · TỰ XOAY & TỰ XOÁ KEY HẾT CREDIT) -->
-      <div class="glass-card rounded-2xl p-5 border border-purple-500/30 space-y-4">
+      <!-- KHO API KEY MUSE 2 (VIP) — 2 KHO RIÊNG: TRẢ PHÍ (10s/20s/30s) & MIỄN PHÍ (CHỈ 10s) -->
+      <div class="glass-card rounded-2xl p-5 border border-purple-500/30 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-bold text-white flex items-center gap-2">
               <i data-lucide="key" class="w-4 h-4 text-purple-400"></i> Kho API Key Muse 2 (Vip) (SangTao.ai · 10s 400đ · 20s 800đ · 30s 1.200đ)
             </h2>
-            <p class="text-xs text-gray-400">1 key dùng nhiều video liên tiếp (0.4 credit/giây) ➔ Khi key hết credit (&lt; 4 credits) hoặc lỗi, hệ thống <b class="text-purple-300">tự động xoá key đó</b> và xoay ngay sang key kế tiếp</p>
+            <p class="text-xs text-gray-400">Chia 2 kho riêng biệt: <b class="text-emerald-300">Khách chọn 10s</b> ưu tiên dùng <b>Kho Miễn Phí (Chỉ 10s)</b> (hết mới dùng sang Trả Phí) · <b class="text-purple-300">Khách chọn 20s / 30s</b> chỉ dùng <b>Kho Trả Phí</b>. Key &lt; 4 credits hoặc lỗi tự động xoá.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="px-3 py-1 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 font-bold">
+              Trả phí: <span id="grokActiveCount">0</span> key
+            </span>
             <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
-              Còn sẵn: <span id="grokActiveCount">0</span> key
+              Miễn phí (10s): <span id="muse10sActiveCount">0</span> key
             </span>
             <span class="px-3 py-1 rounded-full bg-gray-800 text-gray-400 border border-gray-700 font-semibold">
               Đã bỏ: <span id="grokUsedCount">0</span>
             </span>
-            <button type="button" id="btnCheckPruneGrok" onclick="checkAndPruneGrokKeys()" class="px-3 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 font-semibold transition">
-              Kiểm tra &amp; tự xoá key hết
+            <button type="button" id="btnCheckPruneGrok" onclick="checkAndPruneGrokKeys('all')" class="px-3 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 font-semibold transition">
+              Kiểm tra tất cả key
             </button>
             <button type="button" onclick="clearUsedGrokKeys()" class="px-3 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 font-semibold transition">
               Dọn key lỗi
@@ -419,30 +422,87 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div class="lg:col-span-5 space-y-2">
-            <label class="block text-xs font-semibold text-gray-300">Dán hàng loạt SangTao.ai API Key mới (mỗi dòng 1 key)</label>
-            <textarea id="grokKeysInput" rows="4" placeholder="Dán danh sách SangTao.ai API Key vào đây...&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"></textarea>
-            <button type="button" onclick="addGrokKeysSubmit()" class="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-lg transition">
-              + Nạp Key Vào Kho Đám Mây
+        <!-- KHO 1: API TRẢ PHÍ (10s / 20s / 30s) -->
+        <div class="rounded-2xl p-4 bg-purple-500/5 border border-purple-500/25 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-purple-300 flex items-center gap-1.5">
+                <i data-lucide="crown" class="w-4 h-4 text-purple-400"></i> 1. Kho API Trả Phí — Dùng cho 10s · 20s · 30s
+              </h3>
+              <p class="text-[11px] text-gray-400">Bắt buộc dùng cho 20s và 30s, đồng thời làm kho dự phòng cho 10s khi Kho Miễn Phí hết key.</p>
+            </div>
+            <button type="button" id="btnCheckPrunePaid" onclick="checkAndPruneGrokKeys('paid')" class="px-3 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 text-xs font-semibold transition self-start sm:self-auto">
+              Kiểm tra &amp; xoá key hết (Trả phí)
             </button>
           </div>
 
-          <div class="lg:col-span-7 overflow-x-auto max-h-48 overflow-y-auto rounded-xl border border-gray-800">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-gray-900/90 text-gray-400 uppercase text-[10px] sticky top-0 border-b border-gray-800">
-                <tr>
-                  <th class="py-2 px-3">ID</th>
-                  <th class="py-2 px-3">API Key</th>
-                  <th class="py-2 px-3">Trạng Thái</th>
-                  <th class="py-2 px-3">Ghi Chú</th>
-                  <th class="py-2 px-3 text-center">Xóa</th>
-                </tr>
-              </thead>
-              <tbody id="grokKeyTableBody" class="divide-y divide-gray-800/60 text-gray-300">
-                <tr><td colspan="5" class="text-center py-4 text-gray-500">Đang tải kho key...</td></tr>
-              </tbody>
-            </table>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-5 space-y-2">
+              <label class="block text-xs font-semibold text-gray-300">Dán API Key Trả Phí (mỗi dòng 1 key)</label>
+              <textarea id="grokKeysInput" rows="3" placeholder="Dán danh sách API Key Trả Phí SangTao.ai vào đây...&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"></textarea>
+              <button type="button" onclick="addGrokKeysSubmit('paid')" class="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-lg transition">
+                + Nạp Key Trả Phí (10s · 20s · 30s)
+              </button>
+            </div>
+
+            <div class="lg:col-span-7 overflow-x-auto max-h-44 overflow-y-auto rounded-xl border border-gray-800">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-gray-900/90 text-gray-400 uppercase text-[10px] sticky top-0 border-b border-gray-800">
+                  <tr>
+                    <th class="py-2 px-3">ID</th>
+                    <th class="py-2 px-3">API Key</th>
+                    <th class="py-2 px-3">Trạng Thái</th>
+                    <th class="py-2 px-3">Ghi Chú</th>
+                    <th class="py-2 px-3 text-center">Xóa</th>
+                  </tr>
+                </thead>
+                <tbody id="grokKeyTableBody" class="divide-y divide-gray-800/60 text-gray-300">
+                  <tr><td colspan="5" class="text-center py-4 text-gray-500">Đang tải kho key trả phí...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- KHO 2: API MIỄN PHÍ (CHỈ DÙNG KHI KHÁCH CHỌN 10s) -->
+        <div class="rounded-2xl p-4 bg-emerald-500/5 border border-emerald-500/25 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-emerald-300 flex items-center gap-1.5">
+                <i data-lucide="zap" class="w-4 h-4 text-emerald-400"></i> 2. Kho API Miễn Phí — CHỈ dùng khi khách chọn 10s
+              </h3>
+              <p class="text-[11px] text-gray-400">Ưu tiên dùng kho này khi khách chọn <b class="text-emerald-300">10s</b> để tiết kiệm API trả phí. <b>Không bao giờ dùng cho 20s hoặc 30s.</b></p>
+            </div>
+            <button type="button" id="btnCheckPruneFree10s" onclick="checkAndPruneGrokKeys('free_10s')" class="px-3 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition self-start sm:self-auto">
+              Kiểm tra &amp; xoá key hết (10s)
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-5 space-y-2">
+              <label class="block text-xs font-semibold text-gray-300">Dán API Key Miễn Phí — Chỉ 10s (mỗi dòng 1 key)</label>
+              <textarea id="muse10sKeysInput" rows="3" placeholder="Dán danh sách API Key Miễn Phí (chỉ tạo 10s) vào đây...&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500"></textarea>
+              <button type="button" onclick="addGrokKeysSubmit('free_10s')" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg transition">
+                + Nạp Key Miễn Phí (Chỉ 10s)
+              </button>
+            </div>
+
+            <div class="lg:col-span-7 overflow-x-auto max-h-44 overflow-y-auto rounded-xl border border-gray-800">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-gray-900/90 text-gray-400 uppercase text-[10px] sticky top-0 border-b border-gray-800">
+                  <tr>
+                    <th class="py-2 px-3">ID</th>
+                    <th class="py-2 px-3">API Key</th>
+                    <th class="py-2 px-3">Trạng Thái</th>
+                    <th class="py-2 px-3">Ghi Chú</th>
+                    <th class="py-2 px-3 text-center">Xóa</th>
+                  </tr>
+                </thead>
+                <tbody id="muse10sKeyTableBody" class="divide-y divide-gray-800/60 text-gray-300">
+                  <tr><td colspan="5" class="text-center py-4 text-gray-500">Đang tải kho key miễn phí 10s...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -809,6 +869,7 @@
         }
       } catch (e) {}
     }
+
     function renderAnnouncementAdminUI(data) {
       const txtEl = document.getElementById('annTextInput');
       const btnEl = document.getElementById('annBtnTextInput');
@@ -900,6 +961,7 @@
         alert('Lỗi kết nối máy chủ!');
       }
     }
+
     function formatVnDate(ymd) {
       if (!ymd || ymd.length < 10) return ymd || '--';
       const [y, m, d] = ymd.split('-');
@@ -998,35 +1060,60 @@
 
     function renderGrokKeys(data) {
       document.getElementById('grokActiveCount').textContent = data.activeCount || 0;
+      const free10sCountEl = document.getElementById('muse10sActiveCount');
+      if (free10sCountEl) free10sCountEl.textContent = data.free10sActiveCount || 0;
       document.getElementById('grokUsedCount').textContent = data.usedCount || 0;
+
+      // 1. Bảng Kho API Trả Phí (10s / 20s / 30s)
       const tbody = document.getElementById('grokKeyTableBody');
-      const keys = data.keys || [];
-      if (keys.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">Chưa có API Key Grok nào. Hãy dán Key vào ô bên trái!</td></tr>';
-        return;
+      const paidKeys = data.keys || [];
+      if (paidKeys.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">Chưa có API Key Trả Phí nào. Hãy dán Key vào ô bên trái!</td></tr>';
+      } else {
+        tbody.innerHTML = paidKeys.map(k => {
+          const badge = k.status === 'active'
+            ? '<span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">Trả phí · 10/20/30s</span>'
+            : (k.status === 'used'
+              ? '<span class="px-2 py-0.5 rounded-full bg-gray-700 text-gray-400 text-[10px] font-semibold">Đã dùng (Bỏ)</span>'
+              : '<span class="px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 text-[10px] font-semibold">Lỗi/Hết</span>');
+          return `
+            <tr class="hover:bg-gray-800/40 transition">
+              <td class="py-2 px-3 font-mono text-gray-500">#${k.id}</td>
+              <td class="py-2 px-3 font-mono text-gray-200">${k.maskedKey}</td>
+              <td class="py-2 px-3">${badge}</td>
+              <td class="py-2 px-3 text-gray-400 text-[11px]">${k.note || ''}</td>
+              <td class="py-2 px-3 text-center">
+                <button type="button" onclick="deleteGrokKey(${k.id})" class="text-red-400 hover:text-red-300 text-[11px] font-semibold">Xóa</button>
+              </td>
+            </tr>`;
+        }).join('');
       }
-      tbody.innerHTML = keys.map(k => {
-        const badge = k.status === 'active'
-          ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Khả dụng</span>'
-          : (k.status === 'used'
-            ? '<span class="px-2 py-0.5 rounded-full bg-gray-700 text-gray-400 text-[10px] font-semibold">Đã dùng (Bỏ)</span>'
-            : '<span class="px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 text-[10px] font-semibold">Lỗi/Hết</span>');
-        return `
-          <tr class="hover:bg-gray-800/40 transition">
-            <td class="py-2 px-3 font-mono text-gray-500">#${k.id}</td>
-            <td class="py-2 px-3 font-mono text-gray-200">${k.maskedKey}</td>
-            <td class="py-2 px-3">${badge}</td>
-            <td class="py-2 px-3 text-gray-400 text-[11px]">${k.note || ''}</td>
-            <td class="py-2 px-3 text-center">
-              <button type="button" onclick="deleteGrokKey(${k.id})" class="text-red-400 hover:text-red-300 text-[11px] font-semibold">Xóa</button>
-            </td>
-          </tr>`;
-      }).join('');
+
+      // 2. Bảng Kho API Miễn Phí (CHỈ 10s)
+      const tbody10s = document.getElementById('muse10sKeyTableBody');
+      if (tbody10s) {
+        const free10sKeys = data.free10sKeys || [];
+        if (free10sKeys.length === 0) {
+          tbody10s.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">Chưa có API Key Miễn Phí (Chỉ 10s). Hãy dán Key vào ô bên trái!</td></tr>';
+        } else {
+          tbody10s.innerHTML = free10sKeys.map(k => `
+            <tr class="hover:bg-gray-800/40 transition">
+              <td class="py-2 px-3 font-mono text-gray-500">#${k.id}</td>
+              <td class="py-2 px-3 font-mono text-gray-200">${k.maskedKey}</td>
+              <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Chỉ 10s · Miễn phí</span></td>
+              <td class="py-2 px-3 text-gray-400 text-[11px]">${k.note || ''}</td>
+              <td class="py-2 px-3 text-center">
+                <button type="button" onclick="deleteGrokKey(${k.id})" class="text-red-400 hover:text-red-300 text-[11px] font-semibold">Xóa</button>
+              </td>
+            </tr>`).join('');
+        }
+      }
     }
 
-    async function addGrokKeysSubmit() {
+    async function addGrokKeysSubmit(tier = 'paid') {
       const token = localStorage.getItem('xenoecom_admin_token');
-      const input = document.getElementById('grokKeysInput');
+      const isFree10s = tier === 'free_10s';
+      const input = document.getElementById(isFree10s ? 'muse10sKeysInput' : 'grokKeysInput');
       const keysText = (input.value || '').trim();
       if (!keysText) {
         alert('Vui lòng dán ít nhất 1 API Key vào ô!');
@@ -1036,13 +1123,14 @@
         const res = await fetch('/api/admin/grok-keys/add', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
-          body: JSON.stringify({ keysText })
+          body: JSON.stringify({ keysText, tier: isFree10s ? 'free_10s' : 'paid' })
         });
         const data = await res.json();
         if (data.success) {
           input.value = '';
           renderGrokKeys(data);
-          alert('Đã nạp thành công ' + data.added + ' API Key mới vào kho đám mây!');
+          const label = isFree10s ? 'Kho Miễn Phí (Chỉ 10s)' : 'Kho Trả Phí (10s/20s/30s)';
+          alert('Đã nạp thành công ' + data.added + ' API Key mới vào ' + label + '!');
         } else {
           alert('Lỗi: ' + (data.error || 'Không thể nạp key'));
         }
@@ -1078,8 +1166,9 @@
       } catch (e) {}
     }
 
-    async function checkAndPruneGrokKeys() {
-      const btn = document.getElementById('btnCheckPruneGrok');
+    async function checkAndPruneGrokKeys(tier = 'all') {
+      const btnId = tier === 'paid' ? 'btnCheckPrunePaid' : (tier === 'free_10s' ? 'btnCheckPruneFree10s' : 'btnCheckPruneGrok');
+      const btn = document.getElementById(btnId);
       const orig = btn ? btn.textContent : '';
       if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang kiểm tra...'; }
       const token = localStorage.getItem('xenoecom_admin_token');
@@ -1087,12 +1176,14 @@
         const res = await fetch('/api/admin/grok-keys/check-prune', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
-          body: JSON.stringify({})
+          body: JSON.stringify({ tier })
         });
         const data = await res.json();
         if (data.success) {
           renderGrokKeys(data);
-          alert(`Đã kiểm tra ${data.checked} key:\n• Còn sống: ${data.activeCount} key (Tổng ${Number(data.totalCredits || 0).toLocaleString('vi-VN')} credits)\n• Đã tự động xoá: ${data.removed} key hết credit/lỗi`);
+          const poolName = tier === 'paid' ? 'Kho Trả Phí' : (tier === 'free_10s' ? 'Kho Miễn Phí (Chỉ 10s)' : 'Tất cả 2 kho');
+          const aliveCount = tier === 'paid' ? (data.activeCount || 0) : (tier === 'free_10s' ? (data.free10sActiveCount || 0) : (data.totalActiveCount || 0));
+          alert(`Đã kiểm tra ${data.checked} key (${poolName}):\n• Còn sống: ${aliveCount} key (Tổng ${Number(data.totalCredits || 0).toLocaleString('vi-VN')} credits)\n• Đã tự động xoá: ${data.removed} key hết credit/lỗi`);
         } else {
           alert('Lỗi kiểm tra key: ' + (data.error || 'Không xác định'));
         }
