@@ -1254,6 +1254,9 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 if not prompt:
                     prompt = "Chuyển động tự nhiên, mượt mà, điện ảnh sắc nét"
 
+                # Tự động gắn thêm "1080p full HD" vào prompt gửi sang Muse nếu khách chưa nhập (giúp hình nét hơn, không tốn thêm credit)
+                muse_prompt = prompt if re.search(r"\b(1080p|full\s*hd)\b", prompt, re.IGNORECASE) else f"{prompt}, 1080p full HD"
+
                 cost = MUSE_PRICE_MAP[muse_duration]
                 min_credits = MUSE_CREDIT_MAP[muse_duration]
                 if user["balance"] < cost:
@@ -1327,7 +1330,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             continue
 
                         gen_res = cli.generate_muse_video(
-                            prompt=prompt,
+                            prompt=muse_prompt,
                             duration=muse_duration,
                             aspect_ratio=aspect_ratio,
                             reference_images=image_urls if image_urls else None,
