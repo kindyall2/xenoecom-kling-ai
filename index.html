@@ -129,18 +129,14 @@
         
         <div class="glass-card rounded-2xl p-5 shadow-xl">
           
-          <!-- 4 Tab Chế độ chính (Ảnh Sang Video | Grok Video | Veo 3.1 Lite | Motion Control) -->
-          <div id="mainModeTabs" class="grid grid-cols-4 p-1 bg-gray-900/90 rounded-xl mb-4 border border-gray-800 gap-1">
+          <!-- 3 Tab Chế độ chính (Ảnh Sang Video | Muse Video | Motion Control) -->
+          <div id="mainModeTabs" class="grid grid-cols-3 p-1 bg-gray-900/90 rounded-xl mb-4 border border-gray-800 gap-1">
             <button id="tabImage" onclick="switchMode('image')" class="py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-blue-600 text-white shadow">
               <i data-lucide="image" class="w-3.5 h-3.5"></i> Ảnh Sang Video
             </button>
-            <button id="tabGrok" onclick="switchMode('grok')" class="py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white">
-              <span class="flex items-center gap-1"><i data-lucide="zap" class="w-3.5 h-3.5 text-purple-400"></i> Grok Video</span>
-              <span class="text-[9px] font-normal opacity-80">Tạo video siêu nhanh</span>
-            </button>
-            <button id="tabVeo" onclick="switchMode('veo')" class="py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white">
-              <span class="flex items-center gap-1"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-teal-400"></i> Veo 3.1 Lite</span>
-              <span class="text-[9px] font-normal opacity-80">6s có tiếng</span>
+            <button id="tabMuse" onclick="switchMode('muse')" class="py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white">
+              <span class="flex items-center gap-1"><i data-lucide="clapperboard" class="w-3.5 h-3.5 text-purple-400"></i> Muse 2 (Vip)</span>
+              <span class="text-[9px] font-normal opacity-80">10s · 20s · 30s</span>
             </button>
             <button id="tabMotion" onclick="switchMode('motion')" class="py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white">
               <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i> Motion Control
@@ -207,58 +203,30 @@
             </div>
           </div>
 
-          <!-- GROK VIDEO (6s · 300đ) -->
-          <div id="grokArea" class="hidden mb-4 space-y-3">
+          <!-- MUSE 2 (VIP) (10s 400đ · 20s 800đ · 30s 1.200đ) -->
+          <div id="museArea" class="hidden mb-4 space-y-3">
             <div class="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200 flex items-center justify-between gap-2">
               <span class="flex items-center gap-1.5 font-semibold">
-                <i data-lucide="zap" class="w-4 h-4 text-purple-400 shrink-0"></i> Grok Video · Tạo video siêu nhanh
+                <i data-lucide="clapperboard" class="w-4 h-4 text-purple-400 shrink-0"></i> Muse 2 (Vip) · Tạo video dài đến 30 giây
               </span>
-              <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">6 Giây · 300 đ</span>
+              <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">10s 400đ · 20s 800đ · 30s 1.200đ</span>
             </div>
 
-            <div id="grokDropZone" onclick="document.getElementById('grokFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-purple-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
-              <input type="file" id="grokFileInput" accept="image/*" class="hidden" onchange="handleGrokImageSelect(event)">
-              <div id="grokUploadPlaceholder" class="space-y-1">
+            <div id="museDropZone" onclick="document.getElementById('museFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-purple-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
+              <input type="file" id="museFileInput" accept="image/*" class="hidden" onchange="handleMuseImageSelect(event)">
+              <div id="museUploadPlaceholder" class="space-y-1">
                 <div class="w-10 h-10 mx-auto rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center">
                   <i data-lucide="image-plus" class="w-5 h-5"></i>
                 </div>
-                <p class="text-xs font-medium text-gray-200">Nhấp để chọn ảnh đầu vào cho Grok Video</p>
+                <p class="text-xs font-medium text-gray-200">Nhấp để chọn ảnh đầu vào cho Muse 2 (Vip)</p>
                 <p class="text-[11px] text-gray-500">Hỗ trợ JPG, PNG, WEBP · Hoặc để trống chỉ nhập câu lệnh (Prompt)</p>
               </div>
-              <div id="grokImagePreviewContainer" class="hidden relative inline-block">
-                <img id="grokImagePreview" src="" alt="Preview" class="max-h-36 rounded-lg shadow border border-gray-700 mx-auto object-cover">
-                <button type="button" onclick="removeGrokImage(event)" class="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow hover:bg-red-500 transition">
+              <div id="museImagePreviewContainer" class="hidden relative inline-block">
+                <img id="museImagePreview" src="" alt="Preview" class="max-h-36 rounded-lg shadow border border-gray-700 mx-auto object-cover">
+                <button type="button" onclick="removeMuseImage(event)" class="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow hover:bg-red-500 transition">
                   <i data-lucide="x" class="w-3 h-3"></i>
                 </button>
-                <p id="grokUploadStatusText" class="text-xs text-emerald-400 mt-1 font-medium">✓ Đã tải ảnh lên</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- VEO 3.1 LITE (6s có tiếng · 300đ) -->
-          <div id="veoArea" class="hidden mb-4 space-y-3">
-            <div class="p-2.5 rounded-xl bg-teal-500/10 border border-teal-500/30 text-xs text-teal-200 flex items-center justify-between gap-2">
-              <span class="flex items-center gap-1.5 font-semibold">
-                <i data-lucide="sparkles" class="w-4 h-4 text-teal-400 shrink-0"></i> Veo 3.1 Lite · Video Google Có Tiếng
-              </span>
-              <span class="px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold">6 Giây · 300 đ</span>
-            </div>
-
-            <div id="veoDropZone" onclick="document.getElementById('veoFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-teal-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
-              <input type="file" id="veoFileInput" accept="image/*" class="hidden" onchange="handleVeoImageSelect(event)">
-              <div id="veoUploadPlaceholder" class="space-y-1">
-                <div class="w-10 h-10 mx-auto rounded-full bg-teal-500/10 text-teal-400 flex items-center justify-center">
-                  <i data-lucide="image-plus" class="w-5 h-5"></i>
-                </div>
-                <p class="text-xs font-medium text-gray-200">Chọn ảnh đầu vào cho Veo 3.1 Lite (Không bắt buộc)</p>
-                <p class="text-[11px] text-gray-500">Có thể tải ảnh hoặc để trống chỉ nhập Mô tả (Prompt) đều tạo được!</p>
-              </div>
-              <div id="veoImagePreviewContainer" class="hidden relative inline-block">
-                <img id="veoImagePreview" src="" alt="Preview" class="max-h-36 rounded-lg shadow border border-gray-700 mx-auto object-cover">
-                <button type="button" onclick="removeVeoImage(event)" class="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow hover:bg-red-500 transition">
-                  <i data-lucide="x" class="w-3 h-3"></i>
-                </button>
-                <p id="veoUploadStatusText" class="text-xs text-emerald-400 mt-1 font-medium">✓ Đã tải ảnh lên</p>
+                <p id="museUploadStatusText" class="text-xs text-emerald-400 mt-1 font-medium">✓ Đã tải ảnh lên</p>
               </div>
             </div>
           </div>
@@ -289,52 +257,40 @@
             </div>
           </div>
 
-          <!-- CÀI ĐẶT GROK VIDEO (NẰM DƯỚI Ô NHẬP PROMPT) -->
-          <div id="grokSettingsSection" class="hidden space-y-4 pt-3 border-t border-gray-800">
-            <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800 flex items-center justify-between">
-              <span class="text-xs font-semibold text-purple-300 flex items-center gap-1.5">
-                ⏱️ Thời lượng Grok Video: <b class="text-white">6 Giây</b>
-              </span>
-              <span class="text-xs text-amber-400 font-bold">300 đ / lượt</span>
-            </div>
-
+          <!-- CÀI ĐẶT MUSE VIDEO (10s 400đ · 20s 800đ · 30s 1.200đ) -->
+          <div id="museSettingsSection" class="hidden space-y-4 pt-3 border-t border-gray-800">
             <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
-              <label class="block text-xs font-semibold text-blue-300 mb-2">Chọn Tỉ Lệ Khung Hình</label>
+              <label class="block text-xs font-semibold text-purple-300 mb-2">1. Chọn Thời Lượng Muse 2 (Vip)</label>
               <div class="grid grid-cols-3 gap-2.5">
-                <button type="button" onclick="setGrokRatio('auto')" id="grokRatioAuto" class="py-2 rounded-xl border border-blue-500 bg-blue-500/15 text-blue-300 text-xs font-semibold flex flex-col items-center justify-center transition">
-                  <span>Auto</span>
-                  <span id="grokAutoSubLabel" class="text-[10px] text-gray-300">Theo ảnh gốc</span>
+                <button type="button" onclick="setMuseDuration(10)" id="museDur10" class="py-2.5 rounded-xl border border-purple-500 bg-purple-500/15 text-purple-300 text-xs font-semibold flex flex-col items-center justify-center transition">
+                  <span>⏱️ 10 Giây</span>
+                  <span class="text-[11px] text-amber-400 font-bold mt-0.5">400 đ</span>
                 </button>
-                <button type="button" onclick="setGrokRatio('9:16')" id="grokRatio916" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
-                  <span>9:16</span>
-                  <span class="text-[10px] text-gray-400">TikTok/Dọc</span>
+                <button type="button" onclick="setMuseDuration(20)" id="museDur20" class="py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
+                  <span>⚡ 20 Giây</span>
+                  <span class="text-[11px] text-amber-400 font-bold mt-0.5">800 đ</span>
                 </button>
-                <button type="button" onclick="setGrokRatio('16:9')" id="grokRatio169" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
-                  <span>16:9</span>
-                  <span class="text-[10px] text-gray-400">Ngang</span>
+                <button type="button" onclick="setMuseDuration(30)" id="museDur30" class="py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
+                  <span>🎬 30 Giây</span>
+                  <span class="text-[11px] text-amber-400 font-bold mt-0.5">1.200 đ</span>
                 </button>
               </div>
             </div>
-          </div>
 
-          <!-- CÀI ĐẶT VEO 3.1 LITE (6 GIÂY · 300Đ · TỈ LỆ 9:16 & 16:9) -->
-          <div id="veoSettingsSection" class="hidden space-y-3 pt-3 border-t border-gray-800">
-            <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800 flex items-center justify-between">
-              <span class="text-xs font-semibold text-teal-300 flex items-center gap-1.5">
-                ⏱️ Thời lượng Veo 3.1 Lite: <b class="text-white">6 Giây (Có tiếng)</b>
-              </span>
-              <span class="text-xs text-amber-400 font-bold">300 đ / lượt</span>
-            </div>
             <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
-              <label class="block text-xs font-semibold text-teal-300 mb-2">Chọn Tỉ Lệ Khung Hình</label>
-              <div class="grid grid-cols-2 gap-3">
-                <button type="button" onclick="setVeoRatio('9:16')" id="veoRatio916" class="py-2.5 rounded-xl border border-teal-500 bg-teal-500/15 text-teal-300 text-xs font-semibold flex flex-col items-center justify-center transition">
-                  <span>9:16</span>
-                  <span class="text-[10px] text-gray-400">Dọc (TikTok / Reels)</span>
+              <label class="block text-xs font-semibold text-blue-300 mb-2">2. Chọn Tỉ Lệ Khung Hình</label>
+              <div class="grid grid-cols-3 gap-2.5">
+                <button type="button" onclick="setMuseRatio('auto')" id="museRatioAuto" class="py-2 rounded-xl border border-blue-500 bg-blue-500/15 text-blue-300 text-xs font-semibold flex flex-col items-center justify-center transition">
+                  <span>Auto</span>
+                  <span id="museAutoSubLabel" class="text-[10px] text-gray-300">Theo ảnh gốc</span>
                 </button>
-                <button type="button" onclick="setVeoRatio('16:9')" id="veoRatio169" class="py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
+                <button type="button" onclick="setMuseRatio('9:16')" id="museRatio916" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
+                  <span>9:16</span>
+                  <span class="text-[10px] text-gray-400">TikTok/Dọc</span>
+                </button>
+                <button type="button" onclick="setMuseRatio('16:9')" id="museRatio169" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
                   <span>16:9</span>
-                  <span class="text-[10px] text-gray-400">Ngang (YouTube)</span>
+                  <span class="text-[10px] text-gray-400">Ngang</span>
                 </button>
               </div>
             </div>
@@ -841,74 +797,51 @@
       });
     }
 
-    let grokImageUrl = null;
-    let grokAspectRatio = 'auto';
-    let grokDetectedRatio = '9:16';
-    let grokDuration = 6;
-    let veoImageUrl = null;
-    let veoEndImageUrl = null;
-    let veoAspectRatio = '9:16';
+    let museImageUrl = null;
+    let museAspectRatio = 'auto';
+    let museDetectedRatio = '9:16';
+    let museDuration = 10;
 
     // 2. Chuyển đổi tab chế độ
     function switchMode(mode) {
       currentMode = mode;
       const tabImage = document.getElementById('tabImage');
       const tabMotion = document.getElementById('tabMotion');
-      const tabGrok = document.getElementById('tabGrok');
-      const tabVeo = document.getElementById('tabVeo');
+      const tabMuse = document.getElementById('tabMuse');
       const imageArea = document.getElementById('imageUploadArea');
       const motionArea = document.getElementById('motionArea');
-      const grokArea = document.getElementById('grokArea');
-      const grokSettings = document.getElementById('grokSettingsSection');
-      const veoArea = document.getElementById('veoArea');
-      const veoSettings = document.getElementById('veoSettingsSection');
+      const museArea = document.getElementById('museArea');
+      const museSettings = document.getElementById('museSettingsSection');
       const promptSec = document.getElementById('promptSection');
       const generalSettings = document.getElementById('generalSettingsSection');
 
       [tabImage, tabMotion].forEach(t => {
         if (t) t.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white';
       });
-      if (tabGrok) tabGrok.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white';
-      if (tabVeo) tabVeo.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white';
+      if (tabMuse) tabMuse.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white';
 
       if (mode === 'image') {
         if (tabImage) tabImage.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-blue-600 text-white shadow';
         imageArea.classList.remove('hidden');
         motionArea.classList.add('hidden');
-        if (grokArea) grokArea.classList.add('hidden');
-        if (grokSettings) grokSettings.classList.add('hidden');
-        if (veoArea) veoArea.classList.add('hidden');
-        if (veoSettings) veoSettings.classList.add('hidden');
+        if (museArea) museArea.classList.add('hidden');
+        if (museSettings) museSettings.classList.add('hidden');
         promptSec.classList.remove('hidden');
         generalSettings.classList.remove('hidden');
       } else if (mode === 'motion') {
         if (tabMotion) tabMotion.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-amber-600 text-white shadow';
         imageArea.classList.add('hidden');
         motionArea.classList.remove('hidden');
-        if (grokArea) grokArea.classList.add('hidden');
-        if (grokSettings) grokSettings.classList.add('hidden');
-        if (veoArea) veoArea.classList.add('hidden');
-        if (veoSettings) veoSettings.classList.add('hidden');
+        if (museArea) museArea.classList.add('hidden');
+        if (museSettings) museSettings.classList.add('hidden');
         promptSec.classList.add('hidden');
         generalSettings.classList.add('hidden');
-      } else if (mode === 'grok') {
-        if (tabGrok) tabGrok.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition bg-purple-600 text-white shadow';
+      } else if (mode === 'muse') {
+        if (tabMuse) tabMuse.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition bg-purple-600 text-white shadow';
         imageArea.classList.add('hidden');
         motionArea.classList.add('hidden');
-        if (grokArea) grokArea.classList.remove('hidden');
-        if (grokSettings) grokSettings.classList.remove('hidden');
-        if (veoArea) veoArea.classList.add('hidden');
-        if (veoSettings) veoSettings.classList.add('hidden');
-        promptSec.classList.remove('hidden');
-        generalSettings.classList.add('hidden');
-      } else if (mode === 'veo') {
-        if (tabVeo) tabVeo.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition bg-teal-600 text-white shadow';
-        imageArea.classList.add('hidden');
-        motionArea.classList.add('hidden');
-        if (grokArea) grokArea.classList.add('hidden');
-        if (grokSettings) grokSettings.classList.add('hidden');
-        if (veoArea) veoArea.classList.remove('hidden');
-        if (veoSettings) veoSettings.classList.remove('hidden');
+        if (museArea) museArea.classList.remove('hidden');
+        if (museSettings) museSettings.classList.remove('hidden');
         promptSec.classList.remove('hidden');
         generalSettings.classList.add('hidden');
       }
@@ -998,26 +931,24 @@
       });
     }
 
-    function setGrokDuration(dur) {
-      grokDuration = dur === 10 ? 10 : 15;
-      const d10 = document.getElementById('grokDur10');
-      const d15 = document.getElementById('grokDur15');
-      if (d10 && d15) {
-        if (grokDuration === 10) {
-          d10.className = 'py-2.5 rounded-xl border border-purple-500 bg-purple-500/15 text-purple-300 text-xs font-semibold flex flex-col items-center justify-center transition';
-          d15.className = 'py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition';
+    function setMuseDuration(dur) {
+      museDuration = (dur === 20 || dur === 30) ? dur : 10;
+      [10, 20, 30].forEach(d => {
+        const el = document.getElementById('museDur' + d);
+        if (!el) return;
+        if (d === museDuration) {
+          el.className = 'py-2.5 rounded-xl border border-purple-500 bg-purple-500/15 text-purple-300 text-xs font-semibold flex flex-col items-center justify-center transition';
         } else {
-          d15.className = 'py-2.5 rounded-xl border border-purple-500 bg-purple-500/15 text-purple-300 text-xs font-semibold flex flex-col items-center justify-center transition';
-          d10.className = 'py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition';
+          el.className = 'py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition';
         }
-      }
+      });
       calculatePrice();
     }
 
-    function setGrokRatio(ratio) {
-      grokAspectRatio = ratio;
+    function setMuseRatio(ratio) {
+      museAspectRatio = ratio;
       ['auto', '9:16', '16:9'].forEach(r => {
-        const id = r === 'auto' ? 'grokRatioAuto' : (r === '9:16' ? 'grokRatio916' : 'grokRatio169');
+        const id = r === 'auto' ? 'museRatioAuto' : (r === '9:16' ? 'museRatio916' : 'museRatio169');
         const el = document.getElementById(id);
         if (!el) return;
         if (r === ratio) {
@@ -1028,15 +959,16 @@
       });
     }
 
-    function detectClosestGrokRatio(w, h) {
+    function detectClosestMuseRatio(w, h) {
       if (!w || !h) return '9:16';
       const r = w / h;
       const candidates = [
         ['9:16', 9 / 16],
-        ['2:3', 2 / 3],
+        ['3:4', 3 / 4],
         ['1:1', 1.0],
-        ['3:2', 3 / 2],
-        ['16:9', 16 / 9]
+        ['4:3', 4 / 3],
+        ['16:9', 16 / 9],
+        ['21:9', 21 / 9]
       ];
       let best = '9:16';
       let minDiff = Infinity;
@@ -1047,36 +979,36 @@
       return best;
     }
 
-    async function handleGrokImageSelect(e) {
+    async function handleMuseImageSelect(e) {
       const file = e.target.files?.[0];
       if (!file) return;
-      const placeholder = document.getElementById('grokUploadPlaceholder');
-      const previewBox = document.getElementById('grokImagePreviewContainer');
-      const previewImg = document.getElementById('grokImagePreview');
-      const statusText = document.getElementById('grokUploadStatusText');
+      const placeholder = document.getElementById('museUploadPlaceholder');
+      const previewBox = document.getElementById('museImagePreviewContainer');
+      const previewImg = document.getElementById('museImagePreview');
+      const statusText = document.getElementById('museUploadStatusText');
 
       const objUrl = URL.createObjectURL(file);
       previewImg.onload = () => {
-        grokDetectedRatio = detectClosestGrokRatio(previewImg.naturalWidth, previewImg.naturalHeight);
-        const sub = document.getElementById('grokAutoSubLabel');
-        if (sub) sub.textContent = 'Tự chọn: ' + grokDetectedRatio;
+        museDetectedRatio = detectClosestMuseRatio(previewImg.naturalWidth, previewImg.naturalHeight);
+        const sub = document.getElementById('museAutoSubLabel');
+        if (sub) sub.textContent = 'Tự chọn: ' + museDetectedRatio;
       };
       previewImg.src = objUrl;
       placeholder.classList.add('hidden');
       previewBox.classList.remove('hidden');
       statusText.className = 'text-xs text-purple-300 mt-1 font-medium';
-      statusText.textContent = '⏳ Đang tải ảnh lên máy chủ Grok...';
-      grokImageUrl = null;
+      statusText.textContent = '⏳ Đang tải ảnh lên máy chủ Muse...';
+      museImageUrl = null;
 
       const formData = new FormData();
       formData.append('files', file);
       try {
-        const res = await fetch('/api/grok/upload-image', { method: 'POST', body: formData });
+        const res = await fetch('/api/muse/upload-image', { method: 'POST', body: formData });
         const data = await res.json();
         if (data.success && data.url) {
-          grokImageUrl = data.url;
+          museImageUrl = data.url;
           statusText.className = 'text-xs text-emerald-400 mt-1 font-medium';
-          statusText.textContent = '✓ Đã tải ảnh thành công! (Auto: ' + grokDetectedRatio + ')';
+          statusText.textContent = '✓ Đã tải ảnh thành công! (Auto: ' + museDetectedRatio + ')';
         } else {
           statusText.className = 'text-xs text-red-400 mt-1 font-medium';
           statusText.textContent = '❌ Lỗi tải ảnh: ' + (data.error || 'Thử lại');
@@ -1087,15 +1019,18 @@
       }
     }
 
-    function removeGrokImage(e) {
+    function removeMuseImage(e) {
       if (e) e.stopPropagation();
-      grokImageUrl = null;
-      grokDetectedRatio = '9:16';
-      const sub = document.getElementById('grokAutoSubLabel');
+      museImageUrl = null;
+      museDetectedRatio = '9:16';
+      const sub = document.getElementById('museAutoSubLabel');
       if (sub) sub.textContent = 'Theo ảnh gốc';
-      document.getElementById('grokFileInput').value = '';
-      document.getElementById('grokImagePreviewContainer').classList.add('hidden');
-      document.getElementById('grokUploadPlaceholder').classList.remove('hidden');
+      const inp = document.getElementById('museFileInput');
+      if (inp) inp.value = '';
+      const pb = document.getElementById('museImagePreviewContainer');
+      const ph = document.getElementById('museUploadPlaceholder');
+      if (pb) pb.classList.add('hidden');
+      if (ph) ph.classList.remove('hidden');
     }
 
     function setVeoRatio(ratio) {
@@ -1180,15 +1115,12 @@
       }
     }
 
-    // Giá bán cho khách (Nhân đôi lợi nhuận / Grok 6s = 300đ / Veo 3 10s = 500đ)
+    // Giá bán cho khách (Nhân đôi lợi nhuận / Muse 10s = 400đ, 20s = 800đ, 30s = 1.200đ)
     function calculatePrice() {
       const priceEl = document.getElementById('priceEstimate');
-      if (currentMode === 'grok') {
-        priceEl.textContent = '300 đ';
-        return;
-      }
-      if (currentMode === 'veo') {
-        priceEl.textContent = '300 đ';
+      if (currentMode === 'muse') {
+        const musePrice = museDuration === 30 ? 1200 : (museDuration === 20 ? 800 : 400);
+        priceEl.textContent = musePrice.toLocaleString('vi-VN') + ' đ';
         return;
       }
       let basePrice = 150;
@@ -1312,15 +1244,8 @@
         if (endInput) endInput.value = '';
         const endStatus = document.getElementById('endFrameStatusText');
         if (endStatus) endStatus.textContent = 'Thêm ảnh kết thúc (End frame)';
-      } else if (currentMode === 'grok') {
-        removeGrokImage();
-      } else if (currentMode === 'veo') {
-        removeVeoImage();
-        veoEndImageUrl = null;
-        const veoEndIn = document.getElementById('veoEndFileInput');
-        if (veoEndIn) veoEndIn.value = '';
-        const veoEndSt = document.getElementById('veoEndFrameStatusText');
-        if (veoEndSt) veoEndSt.textContent = 'Thêm ảnh kết thúc / Khung cuối (Tùy chọn)';
+      } else if (currentMode === 'muse') {
+        removeMuseImage();
       } else if (currentMode === 'motion') {
         motionCharKey = null;
         motionVideoKey = null;
@@ -1477,19 +1402,19 @@
           return;
         }
         prompt = "Nhân vật chuyển động theo video mẫu";
-      } else if (currentMode === 'grok') {
-        if (!grokImageUrl && !prompt) {
-          alert('Vui lòng chọn ảnh hoặc nhập câu lệnh (Prompt) cho Grok Video!');
+      } else if (currentMode === 'muse') {
+        if (!museImageUrl && !prompt) {
+          alert('Vui lòng chọn ảnh hoặc nhập câu lệnh (Prompt) cho Muse Video!');
           return;
         }
-        if (!prompt) prompt = "Chuyển động tự nhiên, mượt mà, sắc nét";
-        const effectiveRatio = grokAspectRatio === 'auto'
-          ? (grokImageUrl ? grokDetectedRatio : '9:16')
-          : grokAspectRatio;
+        if (!prompt) prompt = "Chuyển động tự nhiên, mượt mà, điện ảnh sắc nét";
+        const effectiveRatio = museAspectRatio === 'auto'
+          ? (museImageUrl ? museDetectedRatio : '9:16')
+          : museAspectRatio;
         const token = localStorage.getItem('xenoecom_auth_token');
         setUIGenerating(true);
         try {
-          const res = await fetch('/api/grok/create-video', {
+          const res = await fetch('/api/muse/create-video', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -1497,20 +1422,20 @@
             },
             body: JSON.stringify({
               prompt: prompt,
-              imageUrl: grokImageUrl || '',
+              imageUrl: museImageUrl || '',
               aspectRatio: effectiveRatio,
-              duration: grokDuration
+              duration: museDuration
             })
           });
           const data = await res.json();
           if (data.success && data.callId) {
-            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Grok Video ' + grokDuration + 's!';
+            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Muse Video ' + museDuration + 's!';
             document.getElementById('loadingStepDesc').textContent = 'Tỉ lệ: ' + effectiveRatio + ' · Mã lệnh: ' + data.callId;
             if (data.remainingBalance !== undefined) {
               currentUser.balance = data.remainingBalance;
               document.getElementById('userBalanceText').textContent = Number(data.remainingBalance).toLocaleString('vi-VN') + ' đ';
             }
-            pollGrokJobStatus(data.callId, '[Grok ' + grokDuration + 's] ' + prompt);
+            pollMuseJobStatus(data.callId, '[Muse ' + museDuration + 's] ' + prompt);
             loadUserVideos();
             const genBtn = document.getElementById('btnGenerate');
             const genBtnText = document.getElementById('btnGenerateText');
@@ -1521,71 +1446,17 @@
             resetCreationInputs();
             openCreateMoreModal();
           } else {
+            const needPrice = museDuration === 30 ? 1200 : (museDuration === 20 ? 800 : 400);
             if (data.error === 'INSUFFICIENT_BALANCE') {
-              alert(data.message || 'Số dư không đủ! Lượt Grok Video 6s cần 300 đ.');
+              alert(data.message || ('Số dư không đủ! Lượt Muse Video ' + museDuration + 's cần ' + needPrice.toLocaleString('vi-VN') + ' đ.'));
               openDepositModal();
             } else {
-              alert('Không thể tạo Grok Video: ' + (data.message || data.error || 'Lỗi không xác định'));
+              alert('Không thể tạo Muse Video: ' + (data.message || data.error || 'Lỗi không xác định'));
             }
             setUIGenerating(false);
           }
         } catch (err) {
-          alert('Lỗi kết nối khi gửi yêu cầu Grok Video!');
-          setUIGenerating(false);
-        }
-        return;
-      } else if (currentMode === 'veo') {
-        const imgs = [];
-        if (veoImageUrl) imgs.push(veoImageUrl);
-        if (!prompt && imgs.length === 0) {
-          alert('Vui lòng nhập mô tả video (Prompt) hoặc chọn ảnh đầu vào cho Veo 3.1 Lite!');
-          return;
-        }
-        if (!prompt) prompt = "Chuyển động tự nhiên, sống động, có âm thanh chân thực";
-        const token = localStorage.getItem('xenoecom_auth_token');
-        setUIGenerating(true);
-        try {
-          const res = await fetch('/api/veo/create-video', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ' + token
-            },
-            body: JSON.stringify({
-              prompt: prompt,
-              imageUrls: imgs,
-              aspectRatio: veoAspectRatio
-            })
-          });
-          const data = await res.json();
-          if (data.success && data.callId) {
-            document.getElementById('loadingStepTitle').textContent = 'Đã gửi lệnh Veo 3.1 Lite (6s Có Tiếng)!';
-            document.getElementById('loadingStepDesc').textContent = 'Mã lệnh: ' + data.callId;
-            if (data.remainingBalance !== undefined) {
-              currentUser.balance = data.remainingBalance;
-              document.getElementById('userBalanceText').textContent = Number(data.remainingBalance).toLocaleString('vi-VN') + ' đ';
-            }
-            pollGrokJobStatus(data.callId, '[Veo 3.1 Lite 6s] ' + prompt);
-            loadUserVideos();
-            const genBtn = document.getElementById('btnGenerate');
-            const genBtnText = document.getElementById('btnGenerateText');
-            const hintBox = document.getElementById('multiJobHint');
-            if (genBtn) genBtn.disabled = false;
-            if (genBtnText) genBtnText.textContent = '➕ Tạo Thêm Video Khác Ngay';
-            if (hintBox) hintBox.classList.remove('hidden');
-            resetCreationInputs();
-            openCreateMoreModal();
-          } else {
-            if (data.error === 'INSUFFICIENT_BALANCE') {
-              alert(data.message || 'Số dư không đủ! Lượt Veo 3.1 Lite (6s) cần 300 đ.');
-              openDepositModal();
-            } else {
-              alert('Không thể tạo Veo 3.1 Lite: ' + (data.message || data.error || 'Lỗi không xác định'));
-            }
-            setUIGenerating(false);
-          }
-        } catch (err) {
-          alert('Lỗi kết nối khi gửi yêu cầu Veo 3!');
+          alert('Lỗi kết nối khi gửi yêu cầu Muse Video!');
           setUIGenerating(false);
         }
         return;
@@ -1658,6 +1529,45 @@
         alert('Lỗi kết nối khi gửi yêu cầu!');
         setUIGenerating(false);
       }
+    }
+
+    function pollMuseJobStatus(jobId, promptText) {
+      if (activePollingInterval) clearInterval(activePollingInterval);
+      let progress = 12;
+      const progressBar = document.getElementById('progressBar');
+      const statusBadge = document.getElementById('statusBadge');
+      const stepTitle = document.getElementById('loadingStepTitle');
+      const durMatch = (promptText || '').match(/\[Muse (\d+s)\]/i);
+      const durLabel = durMatch ? durMatch[1] : (museDuration + 's');
+
+      activePollingInterval = setInterval(async () => {
+        try {
+          const res = await fetch('/api/muse/job/' + encodeURIComponent(jobId));
+          const data = await res.json();
+          if (data.success) {
+            const st = (data.status || 'processing').toLowerCase();
+            statusBadge.textContent = 'Muse ' + durLabel + ': ' + st;
+            if (progress < 93) {
+              progress += 3;
+              progressBar.style.width = progress + '%';
+            }
+            if (st === 'success' && data.videoUrl) {
+              clearInterval(activePollingInterval);
+              progressBar.style.width = '100%';
+              showVideoResult(data.videoUrl, promptText);
+              setUIGenerating(false);
+              checkAuth();
+            } else if (st === 'failed') {
+              clearInterval(activePollingInterval);
+              alert('Muse Video không thành công (' + (data.error || 'Lỗi xử lý') + '). Số dư đã được tự động hoàn lại vào ví của bạn.');
+              setUIGenerating(false);
+              checkAuth();
+            } else {
+              stepTitle.textContent = 'Muse AI đang render video ' + durLabel + '...';
+            }
+          }
+        } catch (e) {}
+      }, 5000);
     }
 
     function pollGrokJobStatus(callId, promptText) {
@@ -2043,8 +1953,7 @@
       const showBtn = Boolean(
         (cfg.announcementBtnText || '').trim() &&
         currentAnnouncementTab &&
-        (currentAnnouncementTab !== 'grok' || cfg.showGrok !== false) &&
-        (currentAnnouncementTab !== 'veo' || cfg.showVeo !== false)
+        (currentAnnouncementTab !== 'muse' || cfg.showMuse !== false)
       );
       if (btnEl && btnLabel) {
         if (showBtn) {
@@ -2080,34 +1989,24 @@
         const cfg = await res.json();
         if (!cfg || !cfg.success) return;
         const tabBar = document.getElementById('mainModeTabs');
-        const tabGrok = document.getElementById('tabGrok');
-        const tabVeo = document.getElementById('tabVeo');
-        const showGrok = cfg.showGrok !== false;
-        const showVeo = cfg.showVeo !== false;
-        if (tabGrok) {
-          tabGrok.style.display = showGrok ? '' : 'none';
-          if (showGrok) tabGrok.classList.remove('hidden');
-          else tabGrok.classList.add('hidden');
-        }
-        if (tabVeo) {
-          tabVeo.style.display = showVeo ? '' : 'none';
-          if (showVeo) tabVeo.classList.remove('hidden');
-          else tabVeo.classList.add('hidden');
+        const tabMuse = document.getElementById('tabMuse');
+        const showMuse = cfg.showMuse !== false;
+        if (tabMuse) {
+          tabMuse.style.display = showMuse ? '' : 'none';
+          if (showMuse) tabMuse.classList.remove('hidden');
+          else tabMuse.classList.add('hidden');
         }
         if (tabBar) {
-          const visibleCount = 2 + (showGrok ? 1 : 0) + (showVeo ? 1 : 0);
           tabBar.classList.remove('grid-cols-2', 'grid-cols-3', 'grid-cols-4');
-          tabBar.classList.add(visibleCount === 4 ? 'grid-cols-4' : (visibleCount === 3 ? 'grid-cols-3' : 'grid-cols-2'));
+          tabBar.classList.add(showMuse ? 'grid-cols-3' : 'grid-cols-2');
         }
         if (isInitial || !initialConfigApplied) {
           initialConfigApplied = true;
           let targetTab = cfg.defaultTab || 'image';
-          if (!showGrok && targetTab === 'grok') targetTab = 'image';
-          if (!showVeo && targetTab === 'veo') targetTab = 'image';
+          if (!showMuse && targetTab === 'muse') targetTab = 'image';
           switchMode(targetTab);
-        } else {
-          if (!showGrok && currentMode === 'grok') switchMode('image');
-          if (!showVeo && currentMode === 'veo') switchMode('image');
+        } else if (!showMuse && currentMode === 'muse') {
+          switchMode('image');
         }
         renderAnnouncementBanner(cfg);
       } catch (e) {}
