@@ -25,6 +25,7 @@ import db
 
 GROK_RR_LOCK = threading.Lock()
 GROK_RR_INDEX = 0
+MUSE_10S_RR_INDEX = 0
 GIFT_LOCK = threading.Lock()
 
 PORT = int(os.environ.get("PORT", 8080))
@@ -254,7 +255,7 @@ class CinaiTvMcpClient:
             raise RuntimeError(f"Upload ảnh không trả về URL: {res}")
         return str(url)
 
-    def generate_grok_video(self, prompt, duration="10", aspect_ratio="9:16", image_urls=None):
+    def generate_grok_video(self, prompt, duration="6", aspect_ratio="9:16", image_urls=None):
         args = {
             "model_id": GROK_TV_MODEL_ID,
             "prompt": prompt,
@@ -307,9 +308,9 @@ def is_cinai_key_exhausted_error(err_str):
 
 
 def auto_hide_grok_if_empty():
-    """Tự động ẩn tab Muse Video (và chuyển tab mặc định về Ảnh Sang Video nếu đang chọn Muse) khi kho hết sạch key active."""
+    """Tự động ẩn tab Muse Video (và chuyển tab mặc định về Ảnh Sang Video nếu đang chọn Muse) khi cả 2 kho (Trả phí & Miễn phí 10s) đều hết sạch key."""
     try:
-        if not db.get_active_grok_keys():
+        if not db.get_active_grok_keys() and not db.get_active_muse_10s_keys():
             cfg = db.get_site_config()
             if cfg.get("showMuse", True):
                 new_tab = "image" if cfg.get("defaultTab") == "muse" else cfg.get("defaultTab", "image")
@@ -592,7 +593,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 self.send_json(500, {"success": False, "error": str(e)})
             return
-        
+
         # API ADMIN: Báo cáo doanh thu / chi phí API / lời lỗ theo ngày (chốt sau 00:00 giờ VN)
         if path == "/api/admin/daily-report":
             if not self.is_admin_authenticated():
@@ -803,9 +804,9 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                                             v["status"] = "success"
                                     elif cst in ("failed", "canceled", "cancelled", "error"):
                                         db.update_grok_video_failed(cid)
-                                    v["status"] = "failed"
-                                    if v.get("cost"):
-                                        db.adjust_user_balance(user["id"], int(v["cost"]))
+                                        v["status"] = "failed"
+                                        if v.get("cost"):
+                                            db.adjust_user_balance(user["id"], int(v["cost"]))
                         except Exception:
                             pass
                     elif v.get("jobId"):
@@ -845,6 +846,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 v.pop("usedKey", None)
             self.send_json(200, {"success": True, "videos": videos})
             return
+
         # API: Kiểm tra trạng thái bảo trì hệ thống
         if path == "/api/system/status":
             try:
@@ -951,7 +953,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        global GROK_RR_INDEX
+        global GROK_RR_INDEX, MUSE_10S_RR_INDEX
         path = self.path.split("?")[0]
         content_length = int(self.headers.get("Content-Length", 0))
 
@@ -980,10 +982,11 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 data = json.loads(body.decode("utf-8"))
                 keys_text = data.get("keysText", "") or ""
+                tier = "free_10s" if data.get("tier") == "free_10s" else "paid"
                 raw_keys = [x.strip() for x in re.split(r"[\r\n,;\s]+", keys_text) if x.strip()]
-                added = db.add_grok_keys(raw_keys)
+                added = db.add_grok_keys(raw_keys, tier=tier)
                 summary = db.get_grok_keys_summary()
-                self.send_json(200, {"success": True, "added": added, **summary})
+                self.send_json(200, {"success": True, "added": added, "tier": tier, **summary})
             except Exception as e:
                 self.send_json(500, {"success": False, "error": str(e)})
             return
@@ -1104,19 +1107,35 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(500, {"success": False, "error": str(e)})
             return
 
-        # API ADMIN: Kiểm tra số dư tất cả API Key Muse (SangTao.ai) & TỰ ĐỘNG XOÁ key hết/lỗi (< 4 credits)
+        # API ADMIN: Kiểm tra số dư API Key Muse (SangTao.ai) & TỰ ĐỘNG XOÁ key hết/lỗi (< 4 credits)
         if path in ("/api/admin/grok-keys/check-prune", "/api/admin/muse-keys/check-prune"):
             if not self.is_admin_authenticated():
                 self.send_json(401, {"success": False, "error": "Yêu cầu quyền Quản trị viên!"})
                 return
             try:
-                all_keys = db.get_active_grok_keys()
+                tier = "all"
+                if content_length > 0:
+                    try:
+                        req_body = json.loads(self.rfile.read(content_length).decode("utf-8"))
+                        if req_body.get("tier") in ("paid", "free_10s", "all"):
+                            tier = req_body["tier"]
+                    except Exception:
+                        pass
+
+                if tier == "paid":
+                    all_keys = db.get_active_grok_keys()
+                elif tier == "free_10s":
+                    all_keys = db.get_active_muse_10s_keys()
+                else:
+                    all_keys = db.get_active_grok_keys() + db.get_active_muse_10s_keys()
+
                 removed = 0
                 total_credits = 0.0
 
                 def check_one(k_row):
                     kid = k_row["id"]
                     kval = (k_row.get("api_key") or "").strip()
+                    k_status = k_row.get("status") or "active"
                     try:
                         cli = SangTaoMuseClient(kval)
                         bal = cli.get_balance()
@@ -1125,7 +1144,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             db.delete_grok_key(kid)
                             return ("removed", 0.0)
                         bal_txt = str(int(bal)) if float(bal).is_integer() else f"{bal:.1f}"
-                        db.mark_grok_key_status(kid, "active", f"Còn {bal_txt} credits")
+                        db.mark_grok_key_status(kid, k_status, f"Còn {bal_txt} credits")
                         return ("ok", bal)
                     except Exception:
                         db.delete_grok_key(kid)
@@ -1143,6 +1162,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 summary = db.get_grok_keys_summary()
                 self.send_json(200, {
                     "success": True,
+                    "tier": tier,
                     "checked": len(all_keys),
                     "removed": removed,
                     "totalCredits": round(total_credits, 1),
@@ -1178,7 +1198,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     ct_match = re.search(r"Content-Type:\s*([^\r\n]+)", header_str, re.IGNORECASE)
                     part_ct = ct_match.group(1).strip() if ct_match else "image/jpeg"
 
-                    candidates = db.get_active_grok_keys()
+                    candidates = db.get_active_muse_10s_keys() + db.get_active_grok_keys()
                     for k in candidates:
                         try:
                             cli = SangTaoMuseClient(k["api_key"])
@@ -1229,7 +1249,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 muse_duration = req_dur if req_dur in (10, 20, 30) else 10
 
                 if not image_urls and not prompt:
-                    self.send_json(400, {"success": False, "error": "Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) cho Muse Video!"})
+                    self.send_json(400, {"success": False, "error": "Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) cho Muse 2 (Vip)!"})
                     return
                 if not prompt:
                     prompt = "Chuyển động tự nhiên, mượt mà, điện ảnh sắc nét"
@@ -1244,24 +1264,56 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     })
                     return
 
-                candidates = db.get_active_grok_keys()
-                if not candidates:
-                    auto_hide_grok_if_empty()
-                    self.send_json(503, {
-                        "success": False,
-                        "error": "Kho máy chủ Muse Video tạm thời hết key khả dụng (hệ thống đã tự ẩn). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
-                    })
-                    return
+                paid_keys = db.get_active_grok_keys()
+                free_10s_keys = db.get_active_muse_10s_keys()
 
+                # Định tuyến 2 kho API:
+                # - Khách chọn 10s: ưu tiên dùng kho API Miễn Phí (chỉ 10s) trước, hết/bận mới tự chuyển sang kho Trả Phí
+                # - Khách chọn 20s / 30s: CHỈ dùng kho API Trả Phí (không bao giờ đụng vào kho Miễn Phí 10s)
                 with GROK_RR_LOCK:
-                    start_idx = GROK_RR_INDEX % len(candidates)
-                    GROK_RR_INDEX += 1
-                candidates = candidates[start_idx:] + candidates[:start_idx]
+                    if free_10s_keys:
+                        idx10 = MUSE_10S_RR_INDEX % len(free_10s_keys)
+                        MUSE_10S_RR_INDEX += 1
+                        rot_free_10s = free_10s_keys[idx10:] + free_10s_keys[:idx10]
+                    else:
+                        rot_free_10s = []
+                    if paid_keys:
+                        idx_paid = GROK_RR_INDEX % len(paid_keys)
+                        GROK_RR_INDEX += 1
+                        rot_paid = paid_keys[idx_paid:] + paid_keys[:idx_paid]
+                    else:
+                        rot_paid = []
+
+                if muse_duration == 10:
+                    candidates = rot_free_10s + rot_paid
+                    if not candidates:
+                        auto_hide_grok_if_empty()
+                        self.send_json(503, {
+                            "success": False,
+                            "error": "Kho máy chủ Muse Video tạm thời hết key khả dụng (hệ thống đã tự ẩn). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
+                        })
+                        return
+                else:
+                    candidates = rot_paid
+                    if not candidates:
+                        if not free_10s_keys:
+                            auto_hide_grok_if_empty()
+                            self.send_json(503, {
+                                "success": False,
+                                "error": "Kho máy chủ Muse Video tạm thời hết key khả dụng (hệ thống đã tự ẩn). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
+                            })
+                        else:
+                            self.send_json(503, {
+                                "success": False,
+                                "error": f"Kho API Trả phí (dùng cho {muse_duration}s) đang tạm hết key. Quý khách vui lòng chọn 10s (vẫn hoạt động bình thường) hoặc dùng Ảnh Sang Video!"
+                            })
+                        return
 
                 new_balance = db.adjust_user_balance(user["id"], -cost)
 
                 last_err = "Không thể tạo Muse Video lúc này"
                 for k in candidates:
+                    k_status = k.get("status") or "active"
                     try:
                         cli = SangTaoMuseClient(k["api_key"])
                         bal = cli.get_balance()
@@ -1270,7 +1322,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                                 db.delete_grok_key(k["id"])
                             else:
                                 bal_txt = str(int(bal)) if float(bal).is_integer() else f"{bal:.1f}"
-                                db.mark_grok_key_status(k["id"], "active", f"Còn {bal_txt} credits")
+                                db.mark_grok_key_status(k["id"], k_status, f"Còn {bal_txt} credits")
                             last_err = f"Key chỉ còn {bal} credits -> đang tự chuyển sang key kế tiếp"
                             continue
 
@@ -1286,7 +1338,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
                         est_left = max(0.0, round(bal - min_credits, 1))
                         left_txt = str(int(est_left)) if float(est_left).is_integer() else f"{est_left:.1f}"
-                        db.mark_grok_key_status(k["id"], "active", f"Còn ~{left_txt} credits")
+                        db.mark_grok_key_status(k["id"], k_status, f"Còn ~{left_txt} credits")
 
                         db.add_muse_video(user["id"], job_id, f"[Muse {muse_duration}s] {prompt}", cost, k["api_key"])
                         self.send_json(200, {
@@ -1447,7 +1499,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         if not job_id:
                             raise RuntimeError(f"Không nhận được mã tác vụ từ Grok: {gen_res}")
 
-                        # Lớp 2: Đợi 5 giây kiểm tra estimate_cost từ cinai.tv — nếu thiếu credit thì tự xoá/xoay ngay sang key khác!
+                        # Lớp 2: Đợi 5 giây kiểm tra estimate_cost từ cinai.tv — nếu thiếu credit thì tự xoá & xoay ngay sang key khác!
                         time.sleep(5)
                         try:
                             st_check = cli.get_job(job_id)
@@ -1455,8 +1507,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             if cst in ("failed", "error", "canceled", "cancelled"):
                                 err_msg = str(st_check.get("error") or st_check.get("message") or st_check)
                                 if is_cinai_key_exhausted_error(err_msg) or "estimate_cost" in err_msg.lower():
-                                    if bal is None or bal < 60 or grok_duration == 10:
-                                        db.delete_grok_key(k["id"])
+                                    db.delete_grok_key(k["id"])
                                     last_err = f"Key không đủ credit ({err_msg}) -> đã tự xoay key"
                                     continue
                                 raise RuntimeError(err_msg)
@@ -1465,7 +1516,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         except Exception:
                             pass
 
-                        # Cập nhật số dư còn lại (nếu sau lượt này còn < 60 credits thì đánh dấu gọn)
+                        # Cập nhật số dư còn lại vào ghi chú key
                         if bal is not None:
                             est_left = max(0, int(bal - min_credits_needed))
                             db.mark_grok_key_status(k["id"], "active", f"Còn ~{est_left} credits")
@@ -1494,6 +1545,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 self.send_json(500, {"success": False, "error": str(e)})
             return
+
         # API VEO 3.1 LITE: Tạo video Veo 3.1 Lite qua CinAI.tv MCP (6s có tiếng · 300đ · dùng chung kho Key cinai_sk_...)
         if path == "/api/veo/create-video":
             user = self.get_authenticated_user()
@@ -1607,6 +1659,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 self.send_json(500, {"success": False, "error": str(e)})
             return
+
         # API ADMIN: Nạp / Cộng / Trừ tiền khách hàng (/api/admin/users/adjust-balance)
         if path == "/api/admin/users/adjust-balance":
             if not self.is_admin_authenticated():
