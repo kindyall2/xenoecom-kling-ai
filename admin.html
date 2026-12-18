@@ -133,32 +133,25 @@
           <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
             <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-400"></i> Cài Đặt Giao Diện Web (Áp Dụng Ngay Lập Tức)
           </h2>
-          <p class="text-xs text-gray-400 mt-0.5">Chọn tab hiển thị mặc định khi khách vừa vào <b class="text-gray-200">xenoecom.cloud</b> hoặc bật/tắt nhanh Grok Video</p>
+          <p class="text-xs text-gray-400 mt-0.5">Chọn tab hiển thị mặc định khi khách vừa vào <b class="text-gray-200">xenoecom.cloud</b> hoặc bật/tắt nhanh Muse 2 (Vip)</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
           <div class="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-gray-900 border border-gray-800">
             <span class="text-[11px] text-gray-400 px-2 font-medium">Mặc định:</span>
-            <button type="button" id="cfgTabImage" onclick="updateSiteConfig('image', siteCfgShowGrok, siteCfgShowVeo)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition">
+            <button type="button" id="cfgTabImage" onclick="updateSiteConfig('image', siteCfgShowMuse)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition">
               Ảnh Sang Video
             </button>
-            <button type="button" id="cfgTabGrok" onclick="updateSiteConfig('grok', true, siteCfgShowVeo)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
-              Grok Video
+            <button type="button" id="cfgTabMuse" onclick="updateSiteConfig('muse', true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
+              Muse 2 (Vip)
             </button>
-            <button type="button" id="cfgTabVeo" onclick="updateSiteConfig('veo', siteCfgShowGrok, true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
-              Veo 3.1 Lite
-            </button>
-            <button type="button" id="cfgTabMotion" onclick="updateSiteConfig('motion', siteCfgShowGrok, siteCfgShowVeo)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
+            <button type="button" id="cfgTabMotion" onclick="updateSiteConfig('motion', siteCfgShowMuse)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
               Motion Control
             </button>
           </div>
 
-          <button type="button" id="cfgToggleGrok" onclick="updateSiteConfig(siteCfgDefaultTab, !siteCfgShowGrok, siteCfgShowVeo)" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
-            Tab Grok: Đang HIỆN
-          </button>
-
-          <button type="button" id="cfgToggleVeo" onclick="updateSiteConfig(siteCfgDefaultTab, siteCfgShowGrok, !siteCfgShowVeo)" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
-            Tab Veo: Đang HIỆN
+          <button type="button" id="cfgToggleMuse" onclick="updateSiteConfig(siteCfgDefaultTab, !siteCfgShowMuse)" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
+            Tab Muse 2 (Vip): Đang HIỆN
           </button>
         </div>
       </div>
@@ -179,10 +172,9 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
           <input id="annTextInput" type="text" placeholder="Ví dụ: Grok đã bảo trì xong mọi người có thể tạo Grok nha!" class="lg:col-span-6 px-3.5 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-purple-500" />
-          <input id="annBtnTextInput" type="text" value="Tạo ngay Grok" placeholder="Tên nút bấm (VD: Tạo ngay Grok)" class="lg:col-span-2 px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs text-purple-200 placeholder-gray-500 focus:outline-none focus:border-purple-500" />
+          <input id="annBtnTextInput" type="text" value="Tạo ngay Muse 2" placeholder="Tên nút bấm (VD: Tạo ngay Muse 2)" class="lg:col-span-2 px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs text-purple-200 placeholder-gray-500 focus:outline-none focus:border-purple-500" />
           <select id="annBtnTabSelect" class="lg:col-span-2 px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs text-gray-200 focus:outline-none focus:border-purple-500">
-            <option value="grok">Nút mở: Grok Video</option>
-            <option value="veo">Nút mở: Veo 3.1 Lite</option>
+            <option value="muse">Nút mở: Muse 2 (Vip)</option>
             <option value="image">Nút mở: Ảnh Sang Video</option>
             <option value="motion">Nút mở: Motion Control</option>
             <option value="">Không hiện nút</option>
@@ -402,14 +394,14 @@
         </div>
       </div>
 
-      <!-- KHO API KEY GROK VIDEO (CINAI.TV · TỰ XOAY & TỰ XOÁ KEY HẾT CREDIT) -->
+      <!-- KHO API KEY MUSE 2 (VIP) (SANGTAO.AI · TỰ XOAY & TỰ XOÁ KEY HẾT CREDIT) -->
       <div class="glass-card rounded-2xl p-5 border border-purple-500/30 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-bold text-white flex items-center gap-2">
-              <i data-lucide="key" class="w-4 h-4 text-purple-400"></i> Kho API Key CinAI.tv (Grok 6s &amp; Veo 3.1 Lite 6s · 300đ)
+              <i data-lucide="key" class="w-4 h-4 text-purple-400"></i> Kho API Key Muse 2 (Vip) (SangTao.ai · 10s 400đ · 20s 800đ · 30s 1.200đ)
             </h2>
-            <p class="text-xs text-gray-400">1 key dùng nhiều video liên tiếp ➔ Khi key hết credit hoặc lỗi, hệ thống <b class="text-purple-300">tự động xoá key đó</b> và xoay ngay sang key kế tiếp</p>
+            <p class="text-xs text-gray-400">1 key dùng nhiều video liên tiếp (0.4 credit/giây) ➔ Khi key hết credit (&lt; 4 credits) hoặc lỗi, hệ thống <b class="text-purple-300">tự động xoá key đó</b> và xoay ngay sang key kế tiếp</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
@@ -429,8 +421,8 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div class="lg:col-span-5 space-y-2">
-            <label class="block text-xs font-semibold text-gray-300">Dán hàng loạt API Key mới (cinai_sk_... mỗi dòng 1 key)</label>
-            <textarea id="grokKeysInput" rows="4" placeholder="Dán danh sách API Key cinai_sk_... vào đây...&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"></textarea>
+            <label class="block text-xs font-semibold text-gray-300">Dán hàng loạt SangTao.ai API Key mới (mỗi dòng 1 key)</label>
+            <textarea id="grokKeysInput" rows="4" placeholder="Dán danh sách SangTao.ai API Key vào đây...&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"></textarea>
             <button type="button" onclick="addGrokKeysSubmit()" class="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-lg transition">
               + Nạp Key Vào Kho Đám Mây
             </button>
@@ -781,39 +773,26 @@
     }
 
     let siteCfgDefaultTab = 'image';
-    let siteCfgShowGrok = true;
-    let siteCfgShowVeo = true;
+    let siteCfgShowMuse = true;
 
     function renderSiteConfigUI() {
       const bImg = document.getElementById('cfgTabImage');
-      const bGrok = document.getElementById('cfgTabGrok');
-      const bVeo = document.getElementById('cfgTabVeo');
+      const bMuse = document.getElementById('cfgTabMuse');
       const bMot = document.getElementById('cfgTabMotion');
-      const bTog = document.getElementById('cfgToggleGrok');
-      const bTogVeo = document.getElementById('cfgToggleVeo');
+      const bTog = document.getElementById('cfgToggleMuse');
 
       const offCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition';
       if (bImg) bImg.className = siteCfgDefaultTab === 'image' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow transition' : offCls;
-      if (bGrok) bGrok.className = siteCfgDefaultTab === 'grok' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 text-white shadow transition' : offCls;
-      if (bVeo) bVeo.className = siteCfgDefaultTab === 'veo' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 text-white shadow transition' : offCls;
+      if (bMuse) bMuse.className = siteCfgDefaultTab === 'muse' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 text-white shadow transition' : offCls;
       if (bMot) bMot.className = siteCfgDefaultTab === 'motion' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white shadow transition' : offCls;
 
       if (bTog) {
-        if (siteCfgShowGrok) {
+        if (siteCfgShowMuse) {
           bTog.className = 'px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition';
-          bTog.textContent = 'Tab Grok: Đang HIỆN';
+          bTog.textContent = 'Tab Muse 2 (Vip): Đang HIỆN';
         } else {
           bTog.className = 'px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/30 text-xs font-bold transition';
-          bTog.textContent = 'Tab Grok: Đang ẨN';
-        }
-      }
-      if (bTogVeo) {
-        if (siteCfgShowVeo) {
-          bTogVeo.className = 'px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition';
-          bTogVeo.textContent = 'Tab Veo: Đang HIỆN';
-        } else {
-          bTogVeo.className = 'px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/30 text-xs font-bold transition';
-          bTogVeo.textContent = 'Tab Veo: Đang ẨN';
+          bTog.textContent = 'Tab Muse 2 (Vip): Đang ẨN';
         }
       }
     }
@@ -824,8 +803,7 @@
         const data = await res.json();
         if (data.success) {
           siteCfgDefaultTab = data.defaultTab || 'image';
-          siteCfgShowGrok = data.showGrok !== false;
-          siteCfgShowVeo = data.showVeo !== false;
+          siteCfgShowMuse = data.showMuse !== false;
           renderSiteConfigUI();
           renderAnnouncementAdminUI(data);
         }
@@ -900,22 +878,21 @@
       }
     }
 
-    async function updateSiteConfig(defaultTab, showGrok, showVeo) {
+    async function updateSiteConfig(defaultTab, showMuse) {
       const token = localStorage.getItem('xenoecom_admin_token');
       try {
         const res = await fetch('/api/admin/site-config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
-          body: JSON.stringify({ defaultTab, showGrok, showVeo })
+          body: JSON.stringify({ defaultTab, showMuse })
         });
         const data = await res.json();
         if (data.success) {
           siteCfgDefaultTab = data.defaultTab;
-          siteCfgShowGrok = data.showGrok;
-          siteCfgShowVeo = data.showVeo !== false;
+          siteCfgShowMuse = data.showMuse !== false;
           renderSiteConfigUI();
-          const nameMap = { image: 'Ảnh Sang Video', grok: 'Grok Video', veo: 'Veo 3.1 Lite', motion: 'Motion Control' };
-          alert('Đã lưu! Mặc định: ' + (nameMap[siteCfgDefaultTab] || siteCfgDefaultTab) + ' · Grok: ' + (siteCfgShowGrok ? 'HIỆN' : 'ẨN') + ' · Veo: ' + (siteCfgShowVeo ? 'HIỆN' : 'ẨN'));
+          const nameMap = { image: 'Ảnh Sang Video', muse: 'Muse 2 (Vip)', motion: 'Motion Control' };
+          alert('Đã lưu! Mặc định: ' + (nameMap[siteCfgDefaultTab] || siteCfgDefaultTab) + ' · Tab Muse 2 (Vip): ' + (siteCfgShowMuse ? 'Đang HIỆN' : 'Đang ẨN'));
         } else {
           alert('Lỗi lưu cài đặt: ' + (data.error || 'Không xác định'));
         }
