@@ -26,6 +26,52 @@
     .gradient-glow { background: radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.12), transparent 70%); }
     .glass-card { background: rgba(17, 24, 39, 0.75); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); }
     .modal-backdrop { background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(8px); }
+    .muse-square-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+      background: linear-gradient(to right, #a855f7 0%, #a855f7 var(--fill-pct, 0%), #1f2937 var(--fill-pct, 0%), #1f2937 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .muse-square-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: #ffffff;
+      border: 3px solid #a855f7;
+      box-shadow: 0 2px 10px rgba(168, 85, 247, 0.45);
+      cursor: grab;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .muse-square-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.08);
+      box-shadow: 0 3px 14px rgba(168, 85, 247, 0.65);
+    }
+    .muse-square-slider:active::-webkit-slider-thumb {
+      cursor: grabbing;
+      transform: scale(1.12);
+    }
+    .muse-square-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: #ffffff;
+      border: 3px solid #a855f7;
+      box-shadow: 0 2px 10px rgba(168, 85, 247, 0.45);
+      cursor: grab;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .muse-square-slider::-moz-range-track {
+      height: 10px;
+      border-radius: 9999px;
+      background: transparent;
+    }
   </style>
 </head>
 <body class="min-h-screen font-sans selection:bg-blue-600 selection:text-white">
@@ -136,7 +182,7 @@
             </button>
             <button id="tabMuse" onclick="switchMode('muse')" class="py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white">
               <span class="flex items-center gap-1"><i data-lucide="clapperboard" class="w-3.5 h-3.5 text-purple-400"></i> Muse 2 (Vip)</span>
-              <span class="text-[9px] font-normal opacity-80">6s – 30s</span>
+              <span class="text-[9px] font-normal opacity-80">10s – 30s</span>
             </button>
             <button id="tabMotion" onclick="switchMode('motion')" class="py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white">
               <span class="flex items-center gap-1"><i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i> Motion Control</span>
@@ -208,9 +254,9 @@
           <div id="museArea" class="hidden mb-4 space-y-3">
             <div class="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200 flex items-center justify-between gap-2">
               <span class="flex items-center gap-1.5 font-semibold">
-                <i data-lucide="clapperboard" class="w-4 h-4 text-purple-400 shrink-0"></i> Muse 2 (Vip) · Tuỳ chỉnh 6s đến 30s
+                <i data-lucide="clapperboard" class="w-4 h-4 text-purple-400 shrink-0"></i> Muse 2 (Vip) · Tuỳ chỉnh 10s đến 30s
               </span>
-              <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">6s – 30s · 40đ/giây</span>
+              <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">10s – 30s · 40đ/giây</span>
             </div>
 
             <div id="museDropZone" onclick="if(!event.target.closest('button')) document.getElementById('museFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-purple-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
@@ -277,9 +323,8 @@
               </div>
 
               <div class="px-0.5">
-                <input type="range" id="museDurationSlider" min="6" max="30" step="1" value="10" oninput="setMuseDuration(this.value)" onchange="setMuseDuration(this.value)" class="w-full h-2 bg-gray-800 rounded-lg appearance-none cursor-pointer accent-purple-500">
-                <div class="grid grid-cols-6 gap-1 mt-2">
-                  <button type="button" onclick="setMuseDuration(6)" id="museTick6" class="py-1 rounded-lg border border-gray-700 bg-gray-900 text-gray-400 hover:text-white text-[10px] font-semibold transition">6s</button>
+                <input type="range" id="museDurationSlider" min="10" max="30" step="1" value="10" style="--fill-pct: 0%;" oninput="setMuseDuration(this.value)" onchange="setMuseDuration(this.value)" class="muse-square-slider">
+                <div class="grid grid-cols-5 gap-1.5 mt-3">
                   <button type="button" onclick="setMuseDuration(10)" id="museTick10" class="py-1 rounded-lg border border-purple-500 bg-purple-500/20 text-purple-200 text-[10px] font-bold transition">10s</button>
                   <button type="button" onclick="setMuseDuration(15)" id="museTick15" class="py-1 rounded-lg border border-gray-700 bg-gray-900 text-gray-400 hover:text-white text-[10px] font-semibold transition">15s</button>
                   <button type="button" onclick="setMuseDuration(20)" id="museTick20" class="py-1 rounded-lg border border-gray-700 bg-gray-900 text-gray-400 hover:text-white text-[10px] font-semibold transition">20s</button>
@@ -946,14 +991,18 @@
     function setMuseDuration(dur) {
       let n = parseInt(dur, 10);
       if (isNaN(n)) n = 10;
-      museDuration = Math.max(6, Math.min(30, n));
+      museDuration = Math.max(10, Math.min(30, n));
       const slider = document.getElementById('museDurationSlider');
-      if (slider && Number(slider.value) !== museDuration) slider.value = museDuration;
+      if (slider) {
+        if (Number(slider.value) !== museDuration) slider.value = museDuration;
+        const pct = ((museDuration - 10) / (30 - 10)) * 100;
+        slider.style.setProperty('--fill-pct', pct.toFixed(2) + '%');
+      }
       const lbl = document.getElementById('museDurationLabel');
       if (lbl) lbl.textContent = museDuration + ' giây';
       const costLbl = document.getElementById('museDurationCostLabel');
       if (costLbl) costLbl.textContent = (museDuration * 40).toLocaleString('vi-VN') + ' đ';
-      [6, 10, 15, 20, 25, 30].forEach(d => {
+      [10, 15, 20, 25, 30].forEach(d => {
         const el = document.getElementById('museTick' + d);
         if (!el) return;
         if (d === museDuration) {
@@ -1200,7 +1249,7 @@
     function calculatePrice() {
       const priceEl = document.getElementById('priceEstimate');
       if (currentMode === 'muse') {
-        const musePrice = Math.max(6, Math.min(30, parseInt(museDuration, 10) || 10)) * 40;
+        const musePrice = Math.max(10, Math.min(30, parseInt(museDuration, 10) || 10)) * 40;
         priceEl.textContent = musePrice.toLocaleString('vi-VN') + ' đ';
         return;
       }
