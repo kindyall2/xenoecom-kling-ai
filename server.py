@@ -35,11 +35,11 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Theanh2025@")
 
 # Cấu hình Muse Video (SangTao.ai API v2 - tự xoay vòng & tự xoá key hết credit)
 SANGTAO_API_BASE = "https://api.sangtao.ai/v2"
-MUSE_MIN_DURATION = 6
+MUSE_MIN_DURATION = 10
 MUSE_MAX_DURATION = 30
-MUSE_PRICE_PER_SEC = 40      # 40đ/giây -> 6s=240đ, 10s=400đ, 15s=600đ, 20s=800đ, 30s=1.200đ
-MUSE_CREDIT_PER_SEC = 0.4    # 0.4 credit/giây -> 6s=2.4cr, 10s=4cr, 30s=12cr
-MUSE_MIN_KEY_CREDITS = 2.4   # Dưới 2.4 credits không tạo được video 6s nào nữa -> tự xoá key
+MUSE_PRICE_PER_SEC = 40      # 40đ/giây -> 10s=400đ, 15s=600đ, 20s=800đ, 25s=1.000đ, 30s=1.200đ
+MUSE_CREDIT_PER_SEC = 0.4    # 0.4 credit/giây -> 10s=4cr, 20s=8cr, 30s=12cr
+MUSE_MIN_KEY_CREDITS = 4.0   # Dưới 4 credits không tạo được video 10s nào nữa -> tự xoá key
 MUSE_PRICE_MAP = {d: d * MUSE_PRICE_PER_SEC for d in range(MUSE_MIN_DURATION, MUSE_MAX_DURATION + 1)}
 MUSE_CREDIT_MAP = {d: round(d * MUSE_CREDIT_PER_SEC, 1) for d in range(MUSE_MIN_DURATION, MUSE_MAX_DURATION + 1)}
 
