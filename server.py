@@ -1216,14 +1216,19 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 req_data = json.loads(body.decode("utf-8"))
                 prompt = (req_data.get("prompt") or "").strip()
-                image_url = (req_data.get("imageUrl") or "").strip()
+                raw_urls = req_data.get("imageUrls")
+                if isinstance(raw_urls, list):
+                    image_urls = [str(u).strip() for u in raw_urls if isinstance(u, str) and u.strip()][:20]
+                else:
+                    single_url = (req_data.get("imageUrl") or "").strip()
+                    image_urls = [single_url] if single_url else []
                 aspect_ratio = str(req_data.get("aspectRatio") or "9:16").strip()
                 if aspect_ratio not in ("9:16", "3:4", "1:1", "4:3", "16:9", "21:9"):
                     aspect_ratio = "9:16"
                 req_dur = int(req_data.get("duration") or 10)
                 muse_duration = req_dur if req_dur in (10, 20, 30) else 10
 
-                if not image_url and not prompt:
+                if not image_urls and not prompt:
                     self.send_json(400, {"success": False, "error": "Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) cho Muse Video!"})
                     return
                 if not prompt:
@@ -1273,7 +1278,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             prompt=prompt,
                             duration=muse_duration,
                             aspect_ratio=aspect_ratio,
-                            reference_images=[image_url] if image_url else None,
+                            reference_images=image_urls if image_urls else None,
                         )
                         job_id = str(gen_res.get("jobId") or gen_res.get("job_id") or "").strip()
                         if not job_id:
