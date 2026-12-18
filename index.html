@@ -212,21 +212,28 @@
               <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold">10s 400đ · 20s 800đ · 30s 1.200đ</span>
             </div>
 
-            <div id="museDropZone" onclick="document.getElementById('museFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-purple-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
-              <input type="file" id="museFileInput" accept="image/*" class="hidden" onchange="handleMuseImageSelect(event)">
+            <div id="museDropZone" onclick="if(!event.target.closest('button')) document.getElementById('museFileInput').click()" class="border-2 border-dashed border-gray-700 hover:border-purple-500 rounded-xl p-4 text-center cursor-pointer transition bg-gray-900/40">
+              <input type="file" id="museFileInput" accept="image/*" multiple class="hidden" onchange="handleMuseImageSelect(event)">
               <div id="museUploadPlaceholder" class="space-y-1">
                 <div class="w-10 h-10 mx-auto rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center">
-                  <i data-lucide="image-plus" class="w-5 h-5"></i>
+                  <i data-lucide="images" class="w-5 h-5"></i>
                 </div>
-                <p class="text-xs font-medium text-gray-200">Nhấp để chọn ảnh đầu vào cho Muse 2 (Vip)</p>
-                <p class="text-[11px] text-gray-500">Hỗ trợ JPG, PNG, WEBP · Hoặc để trống chỉ nhập câu lệnh (Prompt)</p>
+                <p class="text-xs font-medium text-gray-200">Nhấp để chọn 1 hoặc nhiều ảnh cho Muse 2 (Vip)</p>
+                <p class="text-[11px] text-gray-500">Hỗ trợ tới 20 ảnh tham chiếu (JPG, PNG, WEBP) · Hoặc để trống chỉ nhập Prompt</p>
               </div>
-              <div id="museImagePreviewContainer" class="hidden relative inline-block">
-                <img id="museImagePreview" src="" alt="Preview" class="max-h-36 rounded-lg shadow border border-gray-700 mx-auto object-cover">
-                <button type="button" onclick="removeMuseImage(event)" class="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full shadow hover:bg-red-500 transition">
-                  <i data-lucide="x" class="w-3 h-3"></i>
-                </button>
-                <p id="museUploadStatusText" class="text-xs text-emerald-400 mt-1 font-medium">✓ Đã tải ảnh lên</p>
+              <div id="museImagePreviewContainer" class="hidden space-y-2.5 text-left">
+                <div class="flex items-center justify-between gap-2">
+                  <span id="museUploadStatusText" class="text-xs text-emerald-400 font-medium">✓ Đã tải ảnh</span>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="event.stopPropagation(); document.getElementById('museFileInput').click()" class="px-2.5 py-1 rounded-lg bg-purple-600/25 hover:bg-purple-600/40 text-purple-200 border border-purple-500/30 text-[11px] font-semibold transition">
+                      + Thêm ảnh
+                    </button>
+                    <button type="button" onclick="removeMuseImage(event)" class="px-2 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/30 text-[11px] font-semibold transition">
+                      Xoá hết
+                    </button>
+                  </div>
+                </div>
+                <div id="museImageGrid" class="grid grid-cols-3 sm:grid-cols-5 gap-2"></div>
               </div>
             </div>
           </div>
@@ -797,7 +804,8 @@
       });
     }
 
-    let museImageUrl = null;
+    let museImageItems = []; // [{ id, previewUrl, url, uploading, error }]
+    let museImageSeq = 1;
     let museAspectRatio = 'auto';
     let museDetectedRatio = '9:16';
     let museDuration = 10;
@@ -979,58 +987,119 @@
       return best;
     }
 
-    async function handleMuseImageSelect(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
+    function renderMuseImageGrid() {
       const placeholder = document.getElementById('museUploadPlaceholder');
       const previewBox = document.getElementById('museImagePreviewContainer');
-      const previewImg = document.getElementById('museImagePreview');
+      const grid = document.getElementById('museImageGrid');
       const statusText = document.getElementById('museUploadStatusText');
+      if (!grid || !placeholder || !previewBox) return;
 
-      const objUrl = URL.createObjectURL(file);
-      previewImg.onload = () => {
-        museDetectedRatio = detectClosestMuseRatio(previewImg.naturalWidth, previewImg.naturalHeight);
+      if (museImageItems.length === 0) {
+        placeholder.classList.remove('hidden');
+        previewBox.classList.add('hidden');
+        grid.innerHTML = '';
+        museDetectedRatio = '9:16';
         const sub = document.getElementById('museAutoSubLabel');
-        if (sub) sub.textContent = 'Tự chọn: ' + museDetectedRatio;
-      };
-      previewImg.src = objUrl;
+        if (sub) sub.textContent = 'Theo ảnh gốc';
+        return;
+      }
+
       placeholder.classList.add('hidden');
       previewBox.classList.remove('hidden');
-      statusText.className = 'text-xs text-purple-300 mt-1 font-medium';
-      statusText.textContent = '⏳ Đang tải ảnh lên máy chủ Muse...';
-      museImageUrl = null;
 
-      const formData = new FormData();
-      formData.append('files', file);
-      try {
-        const res = await fetch('/api/muse/upload-image', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (data.success && data.url) {
-          museImageUrl = data.url;
-          statusText.className = 'text-xs text-emerald-400 mt-1 font-medium';
-          statusText.textContent = '✓ Đã tải ảnh thành công! (Auto: ' + museDetectedRatio + ')';
+      const uploadingCnt = museImageItems.filter(x => x.uploading).length;
+      const readyCnt = museImageItems.filter(x => x.url && !x.uploading).length;
+      if (statusText) {
+        if (uploadingCnt > 0) {
+          statusText.className = 'text-xs text-purple-300 font-medium';
+          statusText.textContent = `⏳ Đang tải ${uploadingCnt} ảnh... (${readyCnt}/${museImageItems.length} xong)`;
         } else {
-          statusText.className = 'text-xs text-red-400 mt-1 font-medium';
-          statusText.textContent = '❌ Lỗi tải ảnh: ' + (data.error || 'Thử lại');
+          statusText.className = 'text-xs text-emerald-400 font-medium';
+          statusText.textContent = `✓ Đã nạp ${readyCnt}/${museImageItems.length} ảnh (Auto: ${museDetectedRatio})`;
         }
-      } catch (err) {
-        statusText.className = 'text-xs text-red-400 mt-1 font-medium';
-        statusText.textContent = '❌ Lỗi kết nối khi tải ảnh!';
       }
+
+      grid.innerHTML = museImageItems.map((item, idx) => `
+        <div class="relative aspect-square rounded-lg overflow-hidden border ${item.error ? 'border-red-500' : (item.url ? 'border-emerald-500/60' : 'border-purple-500/50')} bg-gray-950">
+          <img src="${item.previewUrl}" class="w-full h-full object-cover" />
+          <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold text-white">#${idx + 1}</span>
+          <button type="button" onclick="removeSingleMuseImage(event, ${item.id})" class="absolute top-1 right-1 bg-red-600 hover:bg-red-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shadow">×</button>
+          ${item.uploading ? '<div class="absolute inset-0 bg-black/60 flex items-center justify-center text-[10px] text-purple-200 font-semibold">⏳</div>' : ''}
+          ${item.error ? '<div class="absolute inset-x-0 bottom-0 bg-red-600/90 text-[9px] text-white text-center py-0.5 truncate">Lỗi</div>' : ''}
+        </div>
+      `).join('');
+    }
+
+    async function handleMuseImageSelect(e) {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      const inp = document.getElementById('museFileInput');
+      if (inp) inp.value = '';
+
+      const remainingSlots = Math.max(0, 20 - museImageItems.length);
+      if (remainingSlots === 0) {
+        alert('Muse 2 (Vip) hỗ trợ tối đa 20 ảnh tham chiếu!');
+        return;
+      }
+      const picked = files.slice(0, remainingSlots);
+      if (files.length > remainingSlots) {
+        alert('Chỉ lấy thêm tối đa ' + remainingSlots + ' ảnh (tổng giới hạn 20 ảnh).');
+      }
+
+      const newItems = picked.map((file) => {
+        const objUrl = URL.createObjectURL(file);
+        const item = { id: museImageSeq++, file, previewUrl: objUrl, url: '', uploading: true, error: '' };
+        museImageItems.push(item);
+        return item;
+      });
+
+      // Tự nhận diện tỉ lệ Auto từ ảnh đầu tiên (#1)
+      if (museImageItems.length > 0 && newItems.includes(museImageItems[0])) {
+        const probe = new Image();
+        probe.onload = () => {
+          museDetectedRatio = detectClosestMuseRatio(probe.naturalWidth, probe.naturalHeight);
+          const sub = document.getElementById('museAutoSubLabel');
+          if (sub) sub.textContent = 'Tự chọn: ' + museDetectedRatio;
+          renderMuseImageGrid();
+        };
+        probe.src = museImageItems[0].previewUrl;
+      }
+
+      renderMuseImageGrid();
+
+      // Upload từng ảnh lên SangTao.ai presign
+      await Promise.all(newItems.map(async (item) => {
+        const formData = new FormData();
+        formData.append('files', item.file);
+        try {
+          const res = await fetch('/api/muse/upload-image', { method: 'POST', body: formData });
+          const data = await res.json();
+          if (data.success && data.url) {
+            item.url = data.url;
+          } else {
+            item.error = data.error || 'Lỗi upload';
+          }
+        } catch (err) {
+          item.error = 'Lỗi mạng';
+        } finally {
+          item.uploading = false;
+          renderMuseImageGrid();
+        }
+      }));
+    }
+
+    function removeSingleMuseImage(e, itemId) {
+      if (e) e.stopPropagation();
+      museImageItems = museImageItems.filter(x => x.id !== itemId);
+      renderMuseImageGrid();
     }
 
     function removeMuseImage(e) {
       if (e) e.stopPropagation();
-      museImageUrl = null;
-      museDetectedRatio = '9:16';
-      const sub = document.getElementById('museAutoSubLabel');
-      if (sub) sub.textContent = 'Theo ảnh gốc';
+      museImageItems = [];
       const inp = document.getElementById('museFileInput');
       if (inp) inp.value = '';
-      const pb = document.getElementById('museImagePreviewContainer');
-      const ph = document.getElementById('museUploadPlaceholder');
-      if (pb) pb.classList.add('hidden');
-      if (ph) ph.classList.remove('hidden');
+      renderMuseImageGrid();
     }
 
     function setVeoRatio(ratio) {
@@ -1403,13 +1472,18 @@
         }
         prompt = "Nhân vật chuyển động theo video mẫu";
       } else if (currentMode === 'muse') {
-        if (!museImageUrl && !prompt) {
-          alert('Vui lòng chọn ảnh hoặc nhập câu lệnh (Prompt) cho Muse Video!');
+        if (museImageItems.some(x => x.uploading)) {
+          alert('Ảnh đang được tải lên, vui lòng chờ vài giây cho xong hết ảnh rồi bấm tạo video nhé!');
+          return;
+        }
+        const museUrls = museImageItems.map(x => x.url).filter(Boolean);
+        if (museUrls.length === 0 && !prompt) {
+          alert('Vui lòng chọn ảnh hoặc nhập câu lệnh (Prompt) cho Muse 2 (Vip)!');
           return;
         }
         if (!prompt) prompt = "Chuyển động tự nhiên, mượt mà, điện ảnh sắc nét";
         const effectiveRatio = museAspectRatio === 'auto'
-          ? (museImageUrl ? museDetectedRatio : '9:16')
+          ? (museUrls.length > 0 ? museDetectedRatio : '9:16')
           : museAspectRatio;
         const token = localStorage.getItem('xenoecom_auth_token');
         setUIGenerating(true);
@@ -1422,7 +1496,7 @@
             },
             body: JSON.stringify({
               prompt: prompt,
-              imageUrl: museImageUrl || '',
+              imageUrls: museUrls,
               aspectRatio: effectiveRatio,
               duration: museDuration
             })
