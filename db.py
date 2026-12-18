@@ -386,21 +386,50 @@ def get_grok_keys_summary():
         try:
             rows = s_req("grok_api_keys?status=not.in.(config,gift_active,gift_used)&select=id,api_key,status,note,created_at&order=id.asc") or []
             active_count = sum(1 for r in rows if r.get("status") == "active")
-            used_count = sum(1 for r in rows if r.get("status") != "active")
-            keys = [{
-                "id": r["id"],
-                "maskedKey": mask_key(r.get("api_key", "")),
-                "status": r.get("status", "active"),
-                "note": r.get("note", ""),
-                "created_at": r.get("created_at", ""),
-            } for r in rows]
-            return {"activeCount": active_count, "usedCount": used_count, "totalCount": len(rows), "keys": keys}
+            free_10s_count = sum(1 for r in rows if r.get("status") == "active_10s")
+            used_count = sum(1 for r in rows if r.get("status") not in ("active", "active_10s"))
+            paid_keys = []
+            free_10s_keys = []
+            for r in rows:
+                st = r.get("status", "active")
+                item = {
+                    "id": r["id"],
+                    "maskedKey": mask_key(r.get("api_key", "")),
+                    "status": st,
+                    "tier": "free_10s" if st == "active_10s" else "paid",
+                    "note": r.get("note", ""),
+                    "created_at": r.get("created_at", ""),
+                }
+                if st == "active_10s":
+                    free_10s_keys.append(item)
+                else:
+                    paid_keys.append(item)
+            return {
+                "activeCount": active_count,
+                "free10sActiveCount": free_10s_count,
+                "totalActiveCount": active_count + free_10s_count,
+                "usedCount": used_count,
+                "totalCount": len(rows),
+                "keys": paid_keys,
+                "free10sKeys": free_10s_keys,
+            }
         except Exception as e:
             print("[DB] Supabase get_grok_keys_summary error:", e)
-    return {"activeCount": 0, "usedCount": 0, "totalCount": 0, "keys": []}
+    return {
+        "activeCount": 0,
+        "free10sActiveCount": 0,
+        "totalActiveCount": 0,
+        "usedCount": 0,
+        "totalCount": 0,
+        "keys": [],
+        "free10sKeys": [],
+    }
 
-def add_grok_keys(raw_keys):
+def add_grok_keys(raw_keys, tier="paid"):
     added = 0
+    is_free_10s = (tier == "free_10s")
+    target_status = "active_10s" if is_free_10s else "active"
+    target_note = "Miễn phí · Chỉ 10s (SangTao.ai)" if is_free_10s else "Trả phí · 10s/20s/30s (SangTao.ai)"
     if is_supabase_enabled():
         existing = s_req("grok_api_keys?select=api_key") or []
         exist_set = set(r.get("api_key", "").strip() for r in existing)
@@ -411,7 +440,7 @@ def add_grok_keys(raw_keys):
             if len(k) < 8 or k in exist_set or k in seen:
                 continue
             seen.add(k)
-            to_insert.append({"api_key": k, "status": "active", "note": "Sẵn sàng (SangTao.ai)"})
+            to_insert.append({"api_key": k, "status": target_status, "note": target_note})
         if to_insert:
             try:
                 s_req("grok_api_keys", method="POST", data=to_insert)
@@ -423,9 +452,17 @@ def add_grok_keys(raw_keys):
 def get_active_grok_keys():
     if is_supabase_enabled():
         try:
-            return s_req("grok_api_keys?status=eq.active&select=id,api_key&order=id.asc") or []
+            return s_req("grok_api_keys?status=eq.active&select=id,api_key,status&order=id.asc") or []
         except Exception as e:
             print("[DB] Supabase get_active_grok_keys error:", e)
+    return []
+
+def get_active_muse_10s_keys():
+    if is_supabase_enabled():
+        try:
+            return s_req("grok_api_keys?status=eq.active_10s&select=id,api_key,status&order=id.asc") or []
+        except Exception as e:
+            print("[DB] Supabase get_active_muse_10s_keys error:", e)
     return []
 
 def mark_grok_key_status(key_id, status, note=""):
@@ -449,7 +486,7 @@ def delete_grok_key(key_id):
 def clear_used_grok_keys():
     if is_supabase_enabled():
         try:
-            s_req("grok_api_keys?status=neq.active", method="DELETE")
+            s_req("grok_api_keys?status=in.(used,invalid)", method="DELETE")
             return True
         except Exception as e:
             print("[DB] Supabase clear_used_grok_keys error:", e)
