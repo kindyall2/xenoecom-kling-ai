@@ -138,8 +138,9 @@
               <span class="flex items-center gap-1"><i data-lucide="clapperboard" class="w-3.5 h-3.5 text-purple-400"></i> Muse 2 (Vip)</span>
               <span class="text-[9px] font-normal opacity-80">10s · 20s · 30s</span>
             </button>
-            <button id="tabMotion" onclick="switchMode('motion')" class="py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white">
-              <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i> Motion Control
+            <button id="tabMotion" onclick="switchMode('motion')" class="py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white">
+              <span class="flex items-center gap-1"><i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i> Motion Control</span>
+              <span class="text-[9px] font-normal opacity-80">Nhảy theo video mẫu</span>
             </button>
           </div>
 
@@ -823,10 +824,9 @@
       const promptSec = document.getElementById('promptSection');
       const generalSettings = document.getElementById('generalSettingsSection');
 
-      [tabImage, tabMotion].forEach(t => {
-        if (t) t.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white';
-      });
+      if (tabImage) tabImage.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition text-gray-400 hover:text-white';
       if (tabMuse) tabMuse.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white';
+      if (tabMotion) tabMotion.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition text-gray-400 hover:text-white';
 
       if (mode === 'image') {
         if (tabImage) tabImage.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-blue-600 text-white shadow';
@@ -837,7 +837,7 @@
         promptSec.classList.remove('hidden');
         generalSettings.classList.remove('hidden');
       } else if (mode === 'motion') {
-        if (tabMotion) tabMotion.className = 'py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition bg-amber-600 text-white shadow';
+        if (tabMotion) tabMotion.className = 'py-1.5 rounded-lg font-semibold text-xs flex flex-col items-center justify-center leading-tight transition bg-amber-600 text-white shadow';
         imageArea.classList.add('hidden');
         motionArea.classList.remove('hidden');
         if (museArea) museArea.classList.add('hidden');
