@@ -332,6 +332,24 @@ def add_grok_video(user_id, call_id, prompt, cost, used_key):
             print("[DB] Supabase add_grok_video error:", e)
     return False
 
+def add_muse_video(user_id, job_id, prompt, cost, used_key):
+    if is_supabase_enabled():
+        try:
+            payload = {
+                "user_id": user_id,
+                "prompt": prompt,
+                "cost": cost,
+                "status": "processing",
+                "provider": "muse",
+                "external_id": str(job_id),
+                "used_key": used_key,
+            }
+            s_req("user_videos", method="POST", data=payload)
+            return True
+        except Exception as e:
+            print("[DB] Supabase add_muse_video error:", e)
+    return False
+
 def get_grok_video_by_call_id(call_id):
     if is_supabase_enabled():
         try:
@@ -393,7 +411,7 @@ def add_grok_keys(raw_keys):
             if len(k) < 8 or k in exist_set or k in seen:
                 continue
             seen.add(k)
-            to_insert.append({"api_key": k, "status": "active", "note": "Sẵn sàng (cinai.tv)"})
+            to_insert.append({"api_key": k, "status": "active", "note": "Sẵn sàng (SangTao.ai)"})
         if to_insert:
             try:
                 s_req("grok_api_keys", method="POST", data=to_insert)
@@ -437,15 +455,14 @@ def clear_used_grok_keys():
             print("[DB] Supabase clear_used_grok_keys error:", e)
     return False
 
-# 5c. Cấu hình giao diện Web (Tab mặc định, Bật/Tắt Grok & Veo 3.1 Lite & Thông báo Admin — lưu vĩnh viễn trên Supabase)
+# 5c. Cấu hình giao diện Web (Tab mặc định, Bật/Tắt Muse Video & Thông báo Admin — lưu vĩnh viễn trên Supabase)
 def get_site_config():
     cfg = {
         "defaultTab": "image",
-        "showGrok": True,
-        "showVeo": True,
+        "showMuse": True,
         "announcementText": "",
-        "announcementBtnText": "Tạo ngay Grok",
-        "announcementBtnTab": "grok",
+        "announcementBtnText": "Tạo ngay Muse",
+        "announcementBtnTab": "muse",
         "announcementId": "",
     }
     if is_supabase_enabled():
@@ -453,39 +470,31 @@ def get_site_config():
             rows = s_req("grok_api_keys?api_key=eq.__SITE_CONFIG__&select=id,note&limit=1") or []
             if rows and rows[0].get("note"):
                 saved = json.loads(rows[0]["note"])
-                if saved.get("defaultTab") in ("image", "grok", "veo", "motion"):
+                if saved.get("defaultTab") in ("image", "muse", "motion"):
                     cfg["defaultTab"] = saved["defaultTab"]
-                if "showGrok" in saved:
-                    cfg["showGrok"] = bool(saved["showGrok"])
-                if "showVeo" in saved:
-                    cfg["showVeo"] = bool(saved["showVeo"])
+                if "showMuse" in saved:
+                    cfg["showMuse"] = bool(saved["showMuse"])
                 if "announcementText" in saved:
                     cfg["announcementText"] = str(saved.get("announcementText") or "")
                 if "announcementBtnText" in saved:
                     cfg["announcementBtnText"] = str(saved.get("announcementBtnText") or "")
-                if saved.get("announcementBtnTab") in ("grok", "veo", "image", "motion", ""):
+                if saved.get("announcementBtnTab") in ("muse", "image", "motion", ""):
                     cfg["announcementBtnTab"] = saved["announcementBtnTab"]
                 if "announcementId" in saved:
                     cfg["announcementId"] = str(saved.get("announcementId") or "")
         except Exception as e:
             print("[DB] Supabase get_site_config error:", e)
-    if not cfg["showGrok"] and cfg["defaultTab"] == "grok":
-        cfg["defaultTab"] = "image"
-    if not cfg["showVeo"] and cfg["defaultTab"] == "veo":
+    if not cfg["showMuse"] and cfg["defaultTab"] == "muse":
         cfg["defaultTab"] = "image"
     return cfg
 
-def save_site_config(default_tab=None, show_grok=None, show_veo=None, announcement_text=None, announcement_btn_text=None, announcement_btn_tab=None):
+def save_site_config(default_tab=None, show_muse=None, announcement_text=None, announcement_btn_text=None, announcement_btn_tab=None):
     cfg = get_site_config()
     if default_tab is not None:
-        cfg["defaultTab"] = default_tab if default_tab in ("image", "grok", "veo", "motion") else "image"
-    if show_grok is not None:
-        cfg["showGrok"] = bool(show_grok)
-    if show_veo is not None:
-        cfg["showVeo"] = bool(show_veo)
-    if not cfg["showGrok"] and cfg["defaultTab"] == "grok":
-        cfg["defaultTab"] = "image"
-    if not cfg["showVeo"] and cfg["defaultTab"] == "veo":
+        cfg["defaultTab"] = default_tab if default_tab in ("image", "muse", "motion") else "image"
+    if show_muse is not None:
+        cfg["showMuse"] = bool(show_muse)
+    if not cfg["showMuse"] and cfg["defaultTab"] == "muse":
         cfg["defaultTab"] = "image"
     if announcement_text is not None:
         new_txt = str(announcement_text).strip()
@@ -495,7 +504,7 @@ def save_site_config(default_tab=None, show_grok=None, show_veo=None, announceme
     if announcement_btn_text is not None:
         cfg["announcementBtnText"] = str(announcement_btn_text).strip()
     if announcement_btn_tab is not None:
-        cfg["announcementBtnTab"] = announcement_btn_tab if announcement_btn_tab in ("grok", "veo", "image", "motion", "") else "grok"
+        cfg["announcementBtnTab"] = announcement_btn_tab if announcement_btn_tab in ("muse", "image", "motion", "") else "muse"
 
     if is_supabase_enabled():
         try:
@@ -758,8 +767,8 @@ def get_admin_daily_report():
         if status == "success":
             item["successCount"] += 1
             item["revenue"] += cost
-            # Klinggiare gốc = 50% giá thu khách; Grok/Veo dùng key CinAI riêng = 0đ ví Klinggiare
-            api_fee = 0 if provider == "grok" else (cost // 2)
+            # Klinggiare gốc = 50% giá thu khách; Grok/Muse dùng kho key riêng = 0đ ví Klinggiare
+            api_fee = 0 if provider in ("grok", "muse") else (cost // 2)
             item["apiCost"] += api_fee
             item["profit"] += (cost - api_fee)
         elif status == "failed":
