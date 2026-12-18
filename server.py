@@ -951,6 +951,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        global GROK_RR_INDEX
         path = self.path.split("?")[0]
         content_length = int(self.headers.get("Content-Length", 0))
 
@@ -1408,7 +1409,6 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
                 # Xoay vòng (Round-Robin) qua tất cả key trong kho để mỗi video chạy 1 key riêng biệt,
                 # tránh dồn nhiều video vào chung 1 key gây lỗi parallel limit (chờ quá 12 phút) trên cinai.tv!
-                global GROK_RR_INDEX
                 with GROK_RR_LOCK:
                     start_idx = GROK_RR_INDEX % len(candidates)
                     GROK_RR_INDEX += 1
