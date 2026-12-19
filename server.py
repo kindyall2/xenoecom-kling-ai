@@ -312,6 +312,12 @@ def is_cinai_key_exhausted_error(err_str):
     return any(w in low for w in ("credit", "insufficient", "balance", "budget", "quota", "402", "401", "403", "unauthorized", "invalid api key", "forbidden"))
 
 
+def is_sangtao_key_dead_error(err_str):
+    """Chỉ trả True khi API Key SangTao.ai CHẮC CHẮN sai hoặc bị thu hồi (HTTP 401). Không xoá key khi gặp lỗi mạng/403/429/5xx tạm thời."""
+    low = str(err_str or "").lower()
+    return any(w in low for w in ("http 401", "unauthorized", "invalid api key", "invalid_api_key", "api key not found"))
+
+
 def auto_hide_grok_if_empty():
     """Tự động ẩn tab Muse Video (và chuyển tab mặc định về Ảnh Sang Video nếu đang chọn Muse) khi cả 2 kho (Trả phí & Miễn phí 10s) đều hết sạch key."""
     try:
@@ -1151,9 +1157,12 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         bal_txt = str(int(bal)) if float(bal).is_integer() else f"{bal:.1f}"
                         db.mark_grok_key_status(kid, k_status, f"Còn {bal_txt} credits")
                         return ("ok", bal)
-                    except Exception:
-                        db.delete_grok_key(kid)
-                        return ("removed", 0.0)
+                    except Exception as chk_err:
+                        # Chỉ xoá khi chắc chắn key sai/bị thu hồi (401). Lỗi mạng / timeout / 429 / 5xx tuyệt đối giữ nguyên key!
+                        if is_sangtao_key_dead_error(chk_err):
+                            db.delete_grok_key(kid)
+                            return ("removed", 0.0)
+                        return ("skip", 0.0)
 
                 if all_keys:
                     with ThreadPoolExecutor(max_workers=10) as ex:
@@ -1210,11 +1219,9 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             uploaded_url = cli.upload_reference_image(filename, part_ct, file_bytes)
                             if uploaded_url:
                                 break
-                        except Exception as up_err:
-                            if is_cinai_key_exhausted_error(up_err):
-                                db.delete_grok_key(k["id"])
-                                continue
-                            break
+                        except Exception:
+                            # Không tự xoá key khi tải ảnh lỗi -> chỉ thử sang key kế tiếp hoặc host dự phòng
+                            continue
 
                     if not uploaded_url:
                         ok, res_url = upload_image_to_public_host(filename, part_ct, file_bytes)
@@ -1361,12 +1368,26 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     except Exception as api_err:
                         err_s = str(api_err)
                         low = err_s.lower()
-                        if is_cinai_key_exhausted_error(err_s):
+                        if is_sangtao_key_dead_error(err_s):
                             db.delete_grok_key(k["id"])
-                            last_err = f"Key hết credit/lỗi (đã tự xoá): {err_s}"
+                            last_err = f"Key không hợp lệ (đã tự xoá): {err_s}"
                             continue
-                        if "agent_queue_full" in low or "429" in low:
-                            last_err = f"Hàng đợi key đang đầy -> thử key kế tiếp"
+                        if any(w in low for w in ("insufficient", "credit", "balance", "402")):
+                            # Kiểm tra lại số dư thật trước khi xoá — chỉ xoá khi chắc chắn dưới 2.4 credits!
+                            try:
+                                real_bal = cli.get_balance()
+                                if real_bal < MUSE_MIN_KEY_CREDITS:
+                                    db.delete_grok_key(k["id"])
+                                else:
+                                    bal_txt = str(int(real_bal)) if float(real_bal).is_integer() else f"{real_bal:.1f}"
+                                    db.mark_grok_key_status(k["id"], k_status, f"Còn {bal_txt} credits")
+                            except Exception:
+                                pass
+                            last_err = f"Key không đủ credit cho lượt này -> đang thử key kế tiếp"
+                            continue
+                        if any(w in low for w in ("agent_queue_full", "429", "quota", "timeout", "502", "503", "504", "403", "lỗi kết nối")):
+                            # Lỗi tạm thời / bận hàng đợi -> KHÔNG xoá key, chỉ xoay sang key kế tiếp
+                            last_err = f"Key đang bận hoặc lỗi tạm thời -> thử key kế tiếp"
                             continue
                         last_err = err_s
                         break
