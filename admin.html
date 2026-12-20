@@ -399,9 +399,9 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-bold text-white flex items-center gap-2">
-              <i data-lucide="key" class="w-4 h-4 text-purple-400"></i> Kho API Key Muse 2 (Vip) (SangTao.ai · 10s 400đ · 20s 800đ · 30s 1.200đ)
+              <i data-lucide="key" class="w-4 h-4 text-purple-400"></i> Kho API Key Muse 2 (Vip) (SangTao.ai &amp; Aimu.site · 6s–30s · 40đ/giây)
             </h2>
-            <p class="text-xs text-gray-400">Chia 2 kho riêng biệt: <b class="text-emerald-300">Khách chọn 10s</b> ưu tiên dùng <b>Kho Miễn Phí (Chỉ 10s)</b> (hết mới dùng sang Trả Phí) · <b class="text-purple-300">Khách chọn 20s / 30s</b> chỉ dùng <b>Kho Trả Phí</b>. Key &lt; 4 credits hoặc lỗi tự động xoá.</p>
+            <p class="text-xs text-gray-400">Hỗ trợ chạy song song cả <b class="text-purple-300">SangTao.ai (stai_...)</b> lẫn <b class="text-sky-300">Aimu.site (sk-rs-...)</b> — hệ thống tự nhận diện theo key. <b class="text-emerald-300">6s–10s</b> ưu tiên <b>Kho Miễn Phí (10s)</b> · <b class="text-purple-300">11s–30s</b> chỉ dùng <b>Kho Trả Phí</b>. Key hết số dư / HTTP 401 chỉ chuyển sang <b>Lỗi/Hết kèm lý do</b> (không tự xoá mất).</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="px-3 py-1 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 font-bold">
@@ -439,7 +439,7 @@
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div class="lg:col-span-5 space-y-2">
               <label class="block text-xs font-semibold text-gray-300">Dán API Key Trả Phí (mỗi dòng 1 key)</label>
-              <textarea id="grokKeysInput" rows="3" placeholder="Dán danh sách API Key Trả Phí SangTao.ai vào đây...&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"></textarea>
+              <textarea id="grokKeysInput" rows="3" placeholder="Dán API Key SangTao.ai (stai_...) hoặc Aimu.site (sk-rs-...)&#10;Mỗi dòng 1 key..." class="w-full p-3 rounded-xl bg-gray-900 border border-gray-700 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"></textarea>
               <button type="button" onclick="addGrokKeysSubmit('paid')" class="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-lg transition">
                 + Nạp Key Trả Phí (10s · 20s · 30s)
               </button>
