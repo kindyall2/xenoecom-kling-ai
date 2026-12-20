@@ -33,25 +33,18 @@ API_BASE = "https://klinggiare.com"
 API_KEY = os.environ.get("KLING_API_KEY", "kling_sk_6bV7-Nvtk9GruKUDL-uMl0OfUXQEldZt_3lQF0MyLhE")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Theanh2025@")
 
-# Cấu hình Muse Video (SangTao.ai API v2 - tự xoay vòng & tự xoá key hết credit)
+# Cấu hình Muse Video (Chạy song song SangTao.ai API v2 + Aimu.site API v1)
 SANGTAO_API_BASE = "https://api.sangtao.ai/v2"
+AIMU_API_BASE = "https://api.aimu.site/v1"
 MUSE_MIN_DURATION = 6
 MUSE_MAX_DURATION = 30
 MUSE_PRICE_PER_SEC = 40      # 40đ/giây -> 6s=240đ, 10s=400đ, 15s=600đ, 20s=800đ, 25s=1.000đ, 30s=1.200đ
 MUSE_CREDIT_PER_SEC = 0.4    # 0.4 credit/giây -> 6s=2.4cr, 10s=4cr, 20s=8cr, 30s=12cr
-MUSE_MIN_KEY_CREDITS = 2.4   # Dưới 2.4 credits không tạo được video 6s nào nữa -> tự xoá key
+MUSE_MIN_KEY_CREDITS = 2.4   # Dưới 2.4 credits không tạo được video 6s nào nữa -> chuyển sang trạng thái Lỗi/Hết (không tự xoá mất)
 MUSE_PRICE_MAP = {d: d * MUSE_PRICE_PER_SEC for d in range(MUSE_MIN_DURATION, MUSE_MAX_DURATION + 1)}
 MUSE_CREDIT_MAP = {d: round(d * MUSE_CREDIT_PER_SEC, 1) for d in range(MUSE_MIN_DURATION, MUSE_MAX_DURATION + 1)}
 
-# Cấu hình Grok Video & Veo 3.1 Lite (legacy - giữ tương thích cho lịch sử video cũ)
-CINAI_TV_MCP_URL = "https://api.cinai.tv/api/mcp"
-GROK_TV_MODEL_ID = "6a30db1d92bbf9d79700005a"
-VEO_TV_MODEL_ID = "6b1d56dfd92aacb810000949"
 GROK_TV_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-GROK_PRICE_6S = 300
-VEO_PRICE_6S = 300
-GROK_PRICE_10S = 500
-GROK_PRICE_15S = 700
 
 
 class SangTaoMuseClient:
@@ -99,10 +92,18 @@ class SangTaoMuseClient:
             raise RuntimeError(f"SangTao HTTP {status}: {err_msg}")
         return data.get("data") if isinstance(data.get("data"), dict) else data
 
-    def get_balance(self):
+    def get_balance_detail(self):
         d = self._request("GET", "/account/balance", timeout=20)
-        raw = d.get("availableCredit")
-        return float(raw) if raw is not None else 0.0
+        if not isinstance(d, dict) or d.get("availableCredit") is None:
+            raise RuntimeError(f"SangTao không trả về availableCredit: {str(d)[:160]}")
+        avail = float(d.get("availableCredit"))
+        locked_raw = d.get("lockedCredit")
+        locked = float(locked_raw) if locked_raw is not None else 0.0
+        return avail, locked
+
+    def get_balance(self):
+        avail, _ = self.get_balance_detail()
+        return avail
 
     def upload_reference_image(self, filename, mime_type, file_bytes):
         if len(file_bytes) > 25 * 1024 * 1024:
@@ -144,172 +145,235 @@ class SangTaoMuseClient:
     def get_video_job(self, job_id):
         return self._request("GET", f"/videos/generations/{urllib.parse.quote(str(job_id), safe='')}", timeout=25)
 
-# Cấu hình legacy (giữ tương thích cho Veo 3 / video cũ)
-CINAI_ORIGIN = "https://cinai.app"
-CINAI_API_BASE = f"{CINAI_ORIGIN}/api/v1"
-GROK_MODEL_SLUG = "minimax-h3-rh-enhanced"
-GROK_VIDEO_PRICE = 700
-VEO_MODEL_SLUG = "gemini-omni-1-2"
-VEO_VIDEO_PRICE = 500
-GROK_USER_AGENT = GROK_TV_UA
 
-
-class CinaiTvMcpClient:
-    """Client đồng bộ gọi CinAI.tv MCP JSON-RPC (https://api.cinai.tv/api/mcp)."""
+class AimuMuseClient:
+    """Client đồng bộ gọi Aimu.site API v1 (https://api.aimu.site/v1) — Muse Video (OpenAI-compatible)."""
 
     def __init__(self, api_key):
         self.api_key = (api_key or "").strip()
-        self.session_id = ""
-        self.req_id = 1
+        self.balance_unit = "credits"
 
-    def _rpc(self, method, params=None, timeout=45):
-        rid = self.req_id
-        self.req_id += 1
-        headers = {
-            "User-Agent": GROK_TV_UA,
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/event-stream",
+    def _headers(self, json_body=False):
+        h = {
             "Authorization": f"Bearer {self.api_key}",
+            "Accept": "application/json",
+            "User-Agent": GROK_TV_UA,
         }
-        if self.session_id:
-            headers["Mcp-Session-Id"] = self.session_id
-        payload = {"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}}
-        req = urllib.request.Request(
-            CINAI_TV_MCP_URL,
-            data=json.dumps(payload).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
+        if json_body:
+            h["Content-Type"] = "application/json"
+        return h
+
+    def _request(self, method, path, payload=None, timeout=35):
+        url = f"{AIMU_API_BASE}{path}"
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
+        req = urllib.request.Request(url, data=body, headers=self._headers(json_body=(payload is not None)), method=method)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                new_sid = resp.headers.get("Mcp-Session-Id")
-                if new_sid:
-                    self.session_id = new_sid
+                status = resp.status
                 text = resp.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace")[:260]
-            raise RuntimeError(f"CinAI MCP HTTP {e.code}: {err_body}")
+            status = e.code
+            text = e.read().decode("utf-8", errors="replace")
         except Exception as e:
-            raise RuntimeError(f"Lỗi kết nối CinAI.tv: {e}")
+            raise RuntimeError(f"Lỗi kết nối Aimu.site: {e}")
 
-        data_str = text
-        if "data:" in text:
-            for line in text.splitlines():
-                if line.startswith("data:"):
-                    data_str = line[5:].strip()
+        try:
+            data = json.loads(text)
+        except Exception:
+            if status >= 400:
+                raise RuntimeError(f"Aimu HTTP {status}: {text[:240]}")
+            raise RuntimeError(f"Aimu trả về dữ liệu không hợp lệ: {text[:200]}")
+
+        if status >= 400 or (isinstance(data, dict) and data.get("success") is False):
+            err_obj = data.get("error") if isinstance(data, dict) else None
+            if isinstance(err_obj, dict):
+                err_msg = err_obj.get("message") or err_obj.get("code") or text[:240]
+            else:
+                err_msg = (data.get("error") or data.get("message")) if isinstance(data, dict) else text[:240]
+            raise RuntimeError(f"Aimu HTTP {status}: {err_msg}")
+        return data
+
+    def get_balance_detail(self):
+        d = self._request("GET", "/me", timeout=20)
+        if not isinstance(d, dict):
+            raise RuntimeError(f"Aimu /me trả về không hợp lệ: {str(d)[:160]}")
+        # Tìm số dư sâu tới 3 cấp giống CIN AI TOOL (credits / đ / tokens / quota)
+        scopes = []
+        stack = [(d, 0)]
+        while stack:
+            cur, depth = stack.pop(0)
+            scopes.append(cur)
+            if depth >= 3:
+                continue
+            for sub_k in ("data", "key", "api_key", "user", "account", "credits", "balance", "wallet"):
+                v = cur.get(sub_k)
+                if isinstance(v, dict):
+                    stack.append((v, depth + 1))
+
+        candidates = (
+            ("availableCredit", "credits"),
+            ("credits_available", "credits"),
+            ("credits_balance", "credits"),
+            ("credit_balance", "credits"),
+            ("balance_credits", "credits"),
+            ("balance_vnd", "đ"),
+            ("wallet_vnd", "đ"),
+            ("remaining_vnd", "đ"),
+            ("tokens_remaining", "tokens"),
+            ("remaining_tokens", "tokens"),
+            ("token_balance", "tokens"),
+            ("quota_remaining", "quota"),
+            ("remaining", "credits"),
+            ("credits", "credits"),
+            ("balance", "credits"),
+            ("quota", "quota"),
+        )
+        avail = None
+        for sc in scopes:
+            for field, unit in candidates:
+                val = sc.get(field)
+                if val is None or isinstance(val, (bool, dict, list)):
+                    continue
+                try:
+                    avail = float(val)
+                    self.balance_unit = unit
                     break
-        obj = json.loads(data_str)
-        if "error" in obj:
-            err_o = obj["error"]
-            msg = err_o.get("message", err_o) if isinstance(err_o, dict) else err_o
-            raise RuntimeError(f"MCP Error: {msg}")
-        return obj.get("result", {})
+                except Exception:
+                    continue
+            if avail is not None:
+                break
+        if avail is None:
+            raise RuntimeError(f"Aimu /me không có trường số dư: {str(d)[:180]}")
 
-    def initialize(self):
-        self._rpc(
-            "initialize",
-            {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "xenoecom-web", "version": "1.0"},
-            },
-            timeout=20,
-        )
+        locked = 0.0
+        for sc in scopes:
+            for lk in ("lockedCredit", "locked_credit", "locked_balance", "locked"):
+                val = sc.get(lk)
+                if val is None or isinstance(val, (bool, dict, list)):
+                    continue
+                try:
+                    locked = float(val)
+                    break
+                except Exception:
+                    continue
+        return avail, locked
 
-    def call_tool(self, name, arguments=None, timeout=60):
-        if not self.session_id:
-            self.initialize()
-        res = self._rpc("tools/call", {"name": name, "arguments": arguments or {}}, timeout=timeout)
-        content = res.get("content") or []
-        raw_text = ""
-        for item in content:
-            if isinstance(item, dict) and item.get("type") == "text":
-                raw_text += str(item.get("text", ""))
-        is_err = bool(res.get("isError"))
-        parsed = None
-        if raw_text.strip().startswith(("{", "[")):
-            try:
-                parsed = json.loads(raw_text)
-            except Exception:
-                parsed = None
-        if is_err:
-            msg = (parsed.get("error") or parsed.get("message")) if isinstance(parsed, dict) else raw_text
-            raise RuntimeError(str(msg or "CinAI MCP Tool Error"))
-        return parsed if isinstance(parsed, dict) else {"text": raw_text}
+    def get_balance(self):
+        avail, _ = self.get_balance_detail()
+        return avail
 
-    def whoami(self):
-        return self.call_tool("whoami", {"profile": False}, timeout=20)
+    def upload_reference_image(self, filename, mime_type, file_bytes):
+        # api.aimu.site/v1 không có presign riêng — trả data URI base64 hoặc để /api/muse/upload-image ưu tiên SangTao/public host
+        raise RuntimeError("Aimu không hỗ trợ presign upload")
 
-    def upload_file(self, filename, mime_type, file_bytes):
-        if len(file_bytes) > 10 * 1024 * 1024:
-            raise RuntimeError("Ảnh vượt quá 10MB")
-        mime = (mime_type or "").lower().strip()
-        if mime not in ("image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"):
-            mime = "image/jpeg"
-        b64 = base64.b64encode(file_bytes).decode("ascii")
-        res = self.call_tool(
-            "upload_file",
-            {"filename": filename or "image.jpg", "mime_type": mime, "data_base64": b64},
-            timeout=60,
-        )
-        url = res.get("url") or res.get("public_url") or res.get("file_url")
-        if not url:
-            m = re.search(r"https://[^\s\"']+", json.dumps(res))
-            url = m.group(0) if m else ""
-        if not url:
-            raise RuntimeError(f"Upload ảnh không trả về URL: {res}")
-        return str(url)
-
-    def generate_grok_video(self, prompt, duration="6", aspect_ratio="9:16", image_urls=None):
-        args = {
-            "model_id": GROK_TV_MODEL_ID,
+    def generate_muse_video(self, prompt, duration=10, aspect_ratio="9:16", reference_images=None):
+        dur = max(4, min(30, int(duration)))
+        payload = {
+            "model": "muse-video",
             "prompt": prompt,
-            "idempotency_key": f"grok-{uuid.uuid4().hex}",
-            "settings": {
-                "duration": str(duration),
-                "aspect_ratio": str(aspect_ratio),
-                "resolution": "720p",
-            },
+            "duration": dur,
+            "resolution": "720p",
         }
-        if image_urls:
-            args["image_urls"] = image_urls
-        return self.call_tool("generate", args, timeout=60)
+        if aspect_ratio and str(aspect_ratio).lower() != "auto":
+            payload["aspect_ratio"] = str(aspect_ratio)
+        if reference_images:
+            payload["reference_images"] = reference_images[:10]
+            payload["image"] = reference_images[0]
+        raw = self._request("POST", "/videos/generations", payload, timeout=60)
+        inner = raw.get("data") if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else raw
+        tid = ""
+        if isinstance(inner, dict):
+            tid = str(inner.get("jobId") or inner.get("job_id") or inner.get("taskId") or inner.get("task_id") or inner.get("id") or "").strip()
+        if not tid and isinstance(raw, dict):
+            tid = str(raw.get("jobId") or raw.get("job_id") or raw.get("taskId") or raw.get("task_id") or raw.get("id") or "").strip()
+        return {"jobId": tid, "raw": raw}
 
-    def generate_veo_lite_video(self, prompt, aspect_ratio="9:16", image_urls=None):
-        args = {
-            "model_id": VEO_TV_MODEL_ID,
-            "prompt": prompt,
-            "idempotency_key": f"veo-{uuid.uuid4().hex}",
-            "settings": {
-                "duration": "6s",
-                "aspect_ratio": str(aspect_ratio),
-                "download_resolution": "720p",
-                "no_watermark": True,
-            },
-        }
-        if image_urls:
-            args["image_urls"] = image_urls
-        return self.call_tool("generate", args, timeout=60)
+    @staticmethod
+    def _extract_video_url(obj):
+        if not isinstance(obj, dict):
+            return ""
+        for k in ("media_url", "resultUrl", "result_url", "video_url", "videoUrl", "output_url", "outputUrl", "url", "download_url"):
+            v = obj.get(k)
+            if isinstance(v, str) and v.startswith(("http://", "https://")):
+                return v.strip()
+        for list_k in ("outputs", "data", "videos", "results"):
+            arr = obj.get(list_k)
+            if isinstance(arr, list):
+                for item in arr:
+                    if isinstance(item, str) and item.startswith(("http://", "https://")):
+                        return item.strip()
+                    if isinstance(item, dict):
+                        u = AimuMuseClient._extract_video_url(item)
+                        if u:
+                            return u
+            elif isinstance(arr, dict):
+                u = AimuMuseClient._extract_video_url(arr)
+                if u:
+                    return u
+        for sub_k in ("result", "output", "video", "task"):
+            sub = obj.get(sub_k)
+            if isinstance(sub, str) and sub.startswith(("http://", "https://")):
+                return sub.strip()
+            if isinstance(sub, dict):
+                u = AimuMuseClient._extract_video_url(sub)
+                if u:
+                    return u
+        return ""
 
-    def get_job(self, job_id):
-        return self.call_tool("get_job", {"job_id": str(job_id)}, timeout=25)
+    def get_video_job(self, job_id):
+        raw = self._request("GET", f"/videos/{urllib.parse.quote(str(job_id), safe='')}", timeout=25)
+        inner = raw.get("data") if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else raw
+        raw_st = ""
+        if isinstance(inner, dict):
+            raw_st = str(inner.get("status") or inner.get("state") or "").lower()
+        if not raw_st and isinstance(raw, dict):
+            raw_st = str(raw.get("status") or raw.get("state") or "").lower()
+        if raw_st in ("complete", "completed", "succeeded", "success", "done", "finished"):
+            norm_st = "complete"
+        elif raw_st in ("error", "failed", "canceled", "cancelled"):
+            norm_st = "failed"
+        else:
+            norm_st = "processing"
+        vurl = self._extract_video_url(raw) or self._extract_video_url(inner)
+        if vurl and norm_st == "processing" and raw_st == "":
+            norm_st = "complete"
+        err_msg = ""
+        for src in (inner, raw):
+            if isinstance(src, dict) and (src.get("error") or src.get("message")):
+                em = src.get("error") or src.get("message")
+                err_msg = em.get("message") if isinstance(em, dict) else str(em)
+                break
+        return {"status": norm_st, "resultUrl": vurl, "error": str(err_msg or "")}
 
 
-def extract_cinai_tv_credits(info):
-    if not isinstance(info, dict):
-        return None
-    for field in ("credits_available", "credits_balance", "credits", "credit_balance", "balance"):
-        if field in info and info[field] is not None:
-            try:
-                return float(info[field])
-            except Exception:
-                pass
-    return None
+def is_aimu_key(api_key):
+    return (api_key or "").strip().startswith("sk-rs-")
 
 
-def is_cinai_key_exhausted_error(err_str):
-    low = str(err_str or "").lower()
-    return any(w in low for w in ("credit", "insufficient", "balance", "budget", "quota", "402", "401", "403", "unauthorized", "invalid api key", "forbidden"))
+def get_muse_client(api_key):
+    return AimuMuseClient(api_key) if is_aimu_key(api_key) else SangTaoMuseClient(api_key)
+
+
+def get_muse_provider_name(api_key):
+    return "Aimu.site" if is_aimu_key(api_key) else "SangTao.ai"
+
+
+def format_muse_balance(val, unit="credits"):
+    if unit == "đ":
+        return f"{int(round(val)):,} đ".replace(",", ".")
+    if unit == "tokens":
+        if val >= 1_000_000:
+            return f"{val / 1_000_000:.1f}M tokens"
+        if val >= 1_000:
+            return f"{val / 1_000:.1f}K tokens"
+        return f"{int(val)} tokens"
+    if unit == "quota":
+        return f"{int(round(val)):,} quota".replace(",", ".")
+    txt = str(int(val)) if float(val).is_integer() else f"{val:.1f}"
+    return f"{txt} credits"
+
+
+GROK_USER_AGENT = GROK_TV_UA
 
 
 def is_sangtao_key_dead_error(err_str):
@@ -331,87 +395,6 @@ def auto_hide_grok_if_empty():
         print("[MUSE] auto_hide_grok_if_empty error:", e)
     return False
 
-
-def extract_cinai_tv_video_url(job):
-    if not isinstance(job, dict):
-        return ""
-    for k in ("video_url", "output_url", "media_url", "url", "result_url"):
-        v = job.get(k)
-        if isinstance(v, str) and v.startswith("http"):
-            return v
-    for list_key in ("outputs", "output", "results", "media", "assets", "files"):
-        val = job.get(list_key)
-        if isinstance(val, list):
-            for item in val:
-                if isinstance(item, str) and item.startswith("http"):
-                    return item
-                if isinstance(item, dict):
-                    for k in ("video_url", "url", "output_url", "download_url", "src"):
-                        u = item.get(k)
-                        if isinstance(u, str) and u.startswith("http"):
-                            return u
-        elif isinstance(val, dict):
-            for k in ("video_url", "url", "output_url", "download_url"):
-                u = val.get(k)
-                if isinstance(u, str) and u.startswith("http"):
-                    return u
-    raw = json.dumps(job)
-    m = re.search(r"https://[^\s\"']+\.mp4[^\s\"']*", raw, re.IGNORECASE)
-    if m:
-        return m.group(0)
-    m2 = re.search(r"https://[^\s\"']+(?:video|media|output|r2|cloudflare|cinai)[^\s\"']*", raw, re.IGNORECASE)
-    return m2.group(0) if m2 else ""
-
-def cinai_json_request(method, path, api_key, payload=None, timeout=45):
-    url = f"{CINAI_API_BASE}{path}"
-    headers = {"User-Agent": GROK_USER_AGENT, "Accept": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    body = None
-    if payload is not None:
-        headers["Content-Type"] = "application/json"
-        body = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            try:
-                data = json.loads(raw)
-            except Exception:
-                data = {"raw": raw}
-            return resp.status, data
-    except urllib.error.HTTPError as e:
-        raw = e.read().decode("utf-8", errors="replace")
-        try:
-            data = json.loads(raw)
-        except Exception:
-            data = {"error": raw or str(e)}
-        return e.code, data
-    except Exception as e:
-        return 502, {"error": f"Không kết nối được tới máy chủ Grok AI: {e}"}
-
-def extract_cinai_video_urls(obj):
-    urls = []
-    def walk(node):
-        if isinstance(node, str):
-            s = node.strip()
-            if s.startswith(("/api/", "/media/", "/uploads/")):
-                s = f"{CINAI_ORIGIN}{s}"
-            if s.startswith(("http://", "https://")) and s not in urls:
-                urls.append(s)
-        elif isinstance(node, dict):
-            priority = ("resultUrls", "result_urls", "video_url", "video", "videos", "output", "outputs", "urls", "url", "files", "media", "result")
-            for k in priority:
-                if k in node:
-                    walk(node[k])
-            for k, v in node.items():
-                if k not in priority:
-                    walk(v)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-    walk(obj)
-    return urls
 
 def upload_image_to_public_host(filename, content_type, file_bytes):
     safe_name = re.sub(r'["\r\n]', "_", filename or "image.jpg")
@@ -666,7 +649,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
             used_key = rec.get("used_key") or ""
             try:
-                cli = SangTaoMuseClient(used_key)
+                cli = get_muse_client(used_key)
                 st_res = cli.get_video_job(job_id)
                 st = str(st_res.get("status") or "processing").lower()
                 vurl = str(st_res.get("resultUrl") or "").strip()
@@ -687,72 +670,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(200, {"success": True, "status": "processing"})
             return
 
-        # API GROK: Kiểm tra trạng thái job Grok Video (/api/grok/job/<call_id>)
-        if path.startswith("/api/grok/job/"):
-            call_id = path.replace("/api/grok/job/", "").strip()
-            rec = db.get_grok_video_by_call_id(call_id)
-            if not rec:
-                self.send_json(404, {"success": False, "error": "Không tìm thấy lệnh Grok Video"})
-                return
-            if rec.get("status") == "success" and rec.get("video_url"):
-                self.send_json(200, {"success": True, "status": "success", "videoUrl": rec["video_url"]})
-                return
-            if rec.get("status") == "failed":
-                self.send_json(200, {"success": True, "status": "failed", "error": "Tạo video thất bại (Đã hoàn tiền)"})
-                return
-
-            used_key = rec.get("used_key") or ""
-            # CinAI.tv MCP API (key cinai_sk_...)
-            if used_key.startswith("cinai_sk_"):
-                try:
-                    cli = CinaiTvMcpClient(used_key)
-                    st_res = cli.get_job(call_id)
-                    cst = str(st_res.get("status") or st_res.get("state") or "processing").lower()
-                    vurl = extract_cinai_tv_video_url(st_res)
-                    if vurl and cst in ("", "completed", "succeeded", "done", "success", "finished"):
-                        db.update_grok_video_url(call_id, vurl)
-                        self.send_json(200, {"success": True, "status": "success", "videoUrl": vurl})
-                        return
-                    if cst in ("failed", "canceled", "cancelled", "error"):
-                        if rec.get("status") == "processing":
-                            db.update_grok_video_failed(call_id)
-                            if rec.get("user_id") and rec.get("cost"):
-                                db.adjust_user_balance(rec["user_id"], int(rec["cost"]))
-                        self.send_json(200, {"success": True, "status": "failed", "error": str(st_res.get("error") or st_res.get("message") or "Lỗi xử lý")})
-                        return
-                    self.send_json(200, {"success": True, "status": cst or "processing"})
-                    return
-                except Exception:
-                    self.send_json(200, {"success": True, "status": "processing"})
-                    return
-
-            # Legacy cinai.app fallback
-            st_code, cdata = cinai_json_request("GET", f"/calls/{urllib.parse.quote(call_id)}", used_key, timeout=15)
-            call_obj = None
-            if isinstance(cdata, dict):
-                call_obj = (cdata.get("data") or {}).get("call") if isinstance(cdata.get("data"), dict) else cdata.get("call")
-            if isinstance(call_obj, dict):
-                cst = (call_obj.get("status") or "processing").lower()
-                if cst == "succeeded":
-                    urls = extract_cinai_video_urls(call_obj.get("output"))
-                    vurl = urls[0] if urls else None
-                    if vurl:
-                        db.update_grok_video_url(call_id, vurl)
-                        self.send_json(200, {"success": True, "status": "success", "videoUrl": vurl})
-                        return
-                elif cst in ("failed", "canceled", "cancelled", "error"):
-                    if rec.get("status") == "processing":
-                        db.update_grok_video_failed(call_id)
-                        if rec.get("user_id") and rec.get("cost"):
-                            db.adjust_user_balance(rec["user_id"], int(rec["cost"]))
-                    self.send_json(200, {"success": True, "status": "failed", "error": str(call_obj.get("error") or "Lỗi xử lý")})
-                    return
-                self.send_json(200, {"success": True, "status": cst})
-                return
-            self.send_json(200, {"success": True, "status": "processing"})
-            return
-
-        # API: Lấy lịch sử video của khách (Tự động đồng bộ trạng thái các video đang render từ Klinggiare & Grok)
+        # API: Lấy lịch sử video của khách (Tự động đồng bộ trạng thái các video đang render từ Klinggiare & Muse 2)
         if path == "/api/user/videos":
             user = self.get_authenticated_user()
             if not user:
@@ -768,7 +686,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         jid = v["externalId"]
                         ukey = v.get("usedKey") or ""
                         try:
-                            cli = SangTaoMuseClient(ukey)
+                            cli = get_muse_client(ukey)
                             st_res = cli.get_video_job(jid)
                             st = str(st_res.get("status") or "").lower()
                             vurl = str(st_res.get("resultUrl") or "").strip()
@@ -781,43 +699,6 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                                 if v.get("cost"):
                                     db.adjust_user_balance(user["id"], int(v["cost"]))
                                 v["status"] = "failed"
-                        except Exception:
-                            pass
-                    elif v.get("provider") == "grok" and v.get("externalId"):
-                        checked += 1
-                        cid = v["externalId"]
-                        ukey = v.get("usedKey") or ""
-                        try:
-                            if ukey.startswith("cinai_sk_"):
-                                cli = CinaiTvMcpClient(ukey)
-                                st_res = cli.get_job(cid)
-                                cst = str(st_res.get("status") or st_res.get("state") or "").lower()
-                                vurl = extract_cinai_tv_video_url(st_res)
-                                if vurl and cst in ("", "completed", "succeeded", "done", "success", "finished"):
-                                    db.update_grok_video_url(cid, vurl)
-                                    v["videoUrl"] = vurl
-                                    v["status"] = "success"
-                                elif cst in ("failed", "canceled", "cancelled", "error"):
-                                    db.update_grok_video_failed(cid)
-                                    if v.get("cost"):
-                                        db.adjust_user_balance(user["id"], int(v["cost"]))
-                                    v["status"] = "failed"
-                            else:
-                                _, cdata = cinai_json_request("GET", f"/calls/{urllib.parse.quote(cid)}", ukey, timeout=8)
-                                call_obj = (cdata.get("data") or {}).get("call") if isinstance(cdata, dict) and isinstance(cdata.get("data"), dict) else (cdata.get("call") if isinstance(cdata, dict) else None)
-                                if isinstance(call_obj, dict):
-                                    cst = (call_obj.get("status") or "").lower()
-                                    if cst == "succeeded":
-                                        urls = extract_cinai_video_urls(call_obj.get("output"))
-                                        if urls:
-                                            db.update_grok_video_url(cid, urls[0])
-                                            v["videoUrl"] = urls[0]
-                                            v["status"] = "success"
-                                    elif cst in ("failed", "canceled", "cancelled", "error"):
-                                        db.update_grok_video_failed(cid)
-                                        v["status"] = "failed"
-                                        if v.get("cost"):
-                                            db.adjust_user_balance(user["id"], int(v["cost"]))
                         except Exception:
                             pass
                     elif v.get("jobId"):
@@ -1143,30 +1024,41 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 removed = 0
                 total_credits = 0.0
 
+                def _vn_now_hm():
+                    from datetime import datetime, timezone, timedelta
+                    return datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m %H:%M")
+
                 def check_one(k_row):
                     kid = k_row["id"]
                     kval = (k_row.get("api_key") or "").strip()
                     k_status = k_row.get("status") or "active"
+                    pool_tag = "10s" if k_status == "active_10s" else "Trả phí"
+                    prov = get_muse_provider_name(kval)
                     try:
-                        cli = SangTaoMuseClient(kval)
-                        bal = cli.get_balance()
-                        # Muse Video tối thiểu 6s tốn 2.4 credits -> dưới 2.4 credits không tạo được video nào nữa -> tự xoá luôn
-                        if bal < MUSE_MIN_KEY_CREDITS:
-                            db.delete_grok_key(kid)
-                            return ("removed", 0.0)
-                        bal_txt = str(int(bal)) if float(bal).is_integer() else f"{bal:.1f}"
-                        db.mark_grok_key_status(kid, k_status, f"Còn {bal_txt} credits")
-                        return ("ok", bal)
+                        cli = get_muse_client(kval)
+                        bal, locked = cli.get_balance_detail()
+                        unit = getattr(cli, "balance_unit", "credits")
+                        total_bal = bal + locked
+                        min_req = 1000.0 if unit == "tokens" else (1.0 if unit in ("đ", "quota") else MUSE_MIN_KEY_CREDITS)
+                        # Chỉ tạm ngưng (không xoá mất!) khi tổng (available + locked) thực sự cạn.
+                        if total_bal < min_req:
+                            bal_fmt = format_muse_balance(total_bal, unit)
+                            db.mark_grok_key_status(kid, "invalid", f"[{prov} · {pool_tag} · {_vn_now_hm()}] Hết số dư ({bal_fmt})")
+                            return ("removed", 0.0, unit)
+                        bal_fmt = format_muse_balance(bal, unit)
+                        lock_note = f" (khoá {format_muse_balance(locked, unit)})" if locked > 0 else ""
+                        db.mark_grok_key_status(kid, k_status, f"[{prov}] Còn {bal_fmt}{lock_note}")
+                        return ("ok", bal if unit == "credits" else 0.0, unit)
                     except Exception as chk_err:
-                        # Chỉ xoá khi chắc chắn key sai/bị thu hồi (401). Lỗi mạng / timeout / 429 / 5xx tuyệt đối giữ nguyên key!
+                        # Chỉ tạm ngưng sang Lỗi/Hết (KHÔNG xoá mất) khi chắc chắn key sai/bị thu hồi (HTTP 401).
                         if is_sangtao_key_dead_error(chk_err):
-                            db.delete_grok_key(kid)
-                            return ("removed", 0.0)
-                        return ("skip", 0.0)
+                            db.mark_grok_key_status(kid, "invalid", f"[{prov} · {pool_tag} · {_vn_now_hm()}] HTTP 401: {str(chk_err)[:90]}")
+                            return ("removed", 0.0, "credits")
+                        return ("skip", 0.0, "credits")
 
                 if all_keys:
                     with ThreadPoolExecutor(max_workers=10) as ex:
-                        for st, cr in ex.map(check_one, all_keys):
+                        for st, cr, _u in ex.map(check_one, all_keys):
                             if st == "removed":
                                 removed += 1
                             else:
@@ -1212,10 +1104,12 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     ct_match = re.search(r"Content-Type:\s*([^\r\n]+)", header_str, re.IGNORECASE)
                     part_ct = ct_match.group(1).strip() if ct_match else "image/jpeg"
 
-                    candidates = db.get_active_muse_10s_keys() + db.get_active_grok_keys()
+                    raw_cands = db.get_active_muse_10s_keys() + db.get_active_grok_keys()
+                    # Ưu tiên presign qua SangTao.ai trước (đã xác nhận hoạt động), rồi mới tới Aimu.site, cuối cùng host dự phòng
+                    candidates = sorted(raw_cands, key=lambda r: 1 if is_aimu_key(r.get("api_key")) else 0)
                     for k in candidates:
                         try:
-                            cli = SangTaoMuseClient(k["api_key"])
+                            cli = get_muse_client(k["api_key"])
                             uploaded_url = cli.upload_reference_image(filename, part_ct, file_bytes)
                             if uploaded_url:
                                 break
@@ -1332,16 +1226,25 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 last_err = "Không thể tạo Muse Video lúc này"
                 for k in candidates:
                     k_status = k.get("status") or "active"
+                    pool_tag = "10s" if k_status == "active_10s" else "Trả phí"
+                    prov = get_muse_provider_name(k["api_key"])
+                    unit = "credits"
                     try:
-                        cli = SangTaoMuseClient(k["api_key"])
-                        bal = cli.get_balance()
-                        if bal < min_credits:
-                            if bal < MUSE_MIN_KEY_CREDITS:
-                                db.delete_grok_key(k["id"])
+                        cli = get_muse_client(k["api_key"])
+                        bal, locked = cli.get_balance_detail()
+                        unit = getattr(cli, "balance_unit", "credits")
+                        min_need = 1000.0 if unit == "tokens" else (1.0 if unit in ("đ", "quota") else min_credits)
+                        min_key_keep = 1000.0 if unit == "tokens" else (1.0 if unit in ("đ", "quota") else MUSE_MIN_KEY_CREDITS)
+                        if bal < min_need:
+                            bal_fmt = format_muse_balance(bal, unit)
+                            if (bal + locked) < min_key_keep:
+                                from datetime import datetime, timezone, timedelta
+                                ts = datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m %H:%M")
+                                db.mark_grok_key_status(k["id"], "invalid", f"[{prov} · {pool_tag} · {ts}] Hết số dư ({bal_fmt})")
                             else:
-                                bal_txt = str(int(bal)) if float(bal).is_integer() else f"{bal:.1f}"
-                                db.mark_grok_key_status(k["id"], k_status, f"Còn {bal_txt} credits")
-                            last_err = f"Key chỉ còn {bal} credits -> đang tự chuyển sang key kế tiếp"
+                                lock_note = f" (đang giữ {format_muse_balance(locked, unit)})" if locked > 0 else ""
+                                db.mark_grok_key_status(k["id"], k_status, f"[{prov}] Còn {bal_fmt}{lock_note}")
+                            last_err = f"Key {prov} chỉ còn {bal_fmt} -> đang tự chuyển sang key kế tiếp"
                             continue
 
                         gen_res = cli.generate_muse_video(
@@ -1352,11 +1255,13 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         )
                         job_id = str(gen_res.get("jobId") or gen_res.get("job_id") or "").strip()
                         if not job_id:
-                            raise RuntimeError(f"Không nhận được mã tác vụ từ Muse: {gen_res}")
+                            raise RuntimeError(f"Không nhận được mã tác vụ từ {prov}: {gen_res}")
 
-                        est_left = max(0.0, round(bal - min_credits, 1))
-                        left_txt = str(int(est_left)) if float(est_left).is_integer() else f"{est_left:.1f}"
-                        db.mark_grok_key_status(k["id"], k_status, f"Còn ~{left_txt} credits")
+                        if unit == "credits":
+                            est_left = max(0.0, round(bal - min_credits, 1))
+                            db.mark_grok_key_status(k["id"], k_status, f"[{prov}] Còn ~{format_muse_balance(est_left, unit)}")
+                        else:
+                            db.mark_grok_key_status(k["id"], k_status, f"[{prov}] Còn {format_muse_balance(bal, unit)}")
 
                         db.add_muse_video(user["id"], job_id, f"[Muse {muse_duration}s] {prompt}", cost, k["api_key"])
                         self.send_json(200, {
@@ -1369,318 +1274,38 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         err_s = str(api_err)
                         low = err_s.lower()
                         if is_sangtao_key_dead_error(err_s):
-                            db.delete_grok_key(k["id"])
-                            last_err = f"Key không hợp lệ (đã tự xoá): {err_s}"
-                            continue
-                        if any(w in low for w in ("insufficient", "credit", "balance", "402")):
-                            # Kiểm tra lại số dư thật trước khi xoá — chỉ xoá khi chắc chắn dưới 2.4 credits!
+                            # Xác minh lại qua get_balance_detail() trước khi tạm ngưng (TUYỆT ĐỐI không xoá mất!)
                             try:
-                                real_bal = cli.get_balance()
-                                if real_bal < MUSE_MIN_KEY_CREDITS:
-                                    db.delete_grok_key(k["id"])
+                                cli.get_balance_detail()
+                                last_err = f"Lỗi xác thực tạm thời ({prov}) -> đang thử key kế tiếp"
+                                continue
+                            except Exception as verify_err:
+                                if is_sangtao_key_dead_error(verify_err):
+                                    from datetime import datetime, timezone, timedelta
+                                    ts = datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m %H:%M")
+                                    db.mark_grok_key_status(k["id"], "invalid", f"[{prov} · {pool_tag} · {ts}] HTTP 401: {err_s[:90]}")
+                                last_err = f"Key {prov} không hợp lệ (đã tạm ngưng): {err_s}"
+                                continue
+                        if any(w in low for w in ("insufficient", "credit", "balance", "402")):
+                            # Kiểm tra lại số dư thật (bao gồm lockedCredit) — chỉ tạm ngưng (KHÔNG xoá mất) khi thực sự cạn!
+                            try:
+                                real_bal, real_locked = cli.get_balance_detail()
+                                real_unit = getattr(cli, "balance_unit", unit)
+                                real_min = 1000.0 if real_unit == "tokens" else (1.0 if real_unit in ("đ", "quota") else MUSE_MIN_KEY_CREDITS)
+                                bal_fmt = format_muse_balance(real_bal, real_unit)
+                                if (real_bal + real_locked) < real_min:
+                                    from datetime import datetime, timezone, timedelta
+                                    ts = datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m %H:%M")
+                                    db.mark_grok_key_status(k["id"], "invalid", f"[{prov} · {pool_tag} · {ts}] Hết số dư ({bal_fmt})")
                                 else:
-                                    bal_txt = str(int(real_bal)) if float(real_bal).is_integer() else f"{real_bal:.1f}"
-                                    db.mark_grok_key_status(k["id"], k_status, f"Còn {bal_txt} credits")
+                                    lock_note = f" (đang giữ {format_muse_balance(real_locked, real_unit)})" if real_locked > 0 else ""
+                                    db.mark_grok_key_status(k["id"], k_status, f"[{prov}] Còn {bal_fmt}{lock_note}")
                             except Exception:
                                 pass
-                            last_err = f"Key không đủ credit cho lượt này -> đang thử key kế tiếp"
+                            last_err = f"Key {prov} không đủ số dư cho lượt này -> đang thử key kế tiếp"
                             continue
                         if any(w in low for w in ("agent_queue_full", "429", "quota", "timeout", "502", "503", "504", "403", "lỗi kết nối")):
-                            # Lỗi tạm thời / bận hàng đợi -> KHÔNG xoá key, chỉ xoay sang key kế tiếp
-                            last_err = f"Key đang bận hoặc lỗi tạm thời -> thử key kế tiếp"
-                            continue
-                        last_err = err_s
-                        break
-
-                auto_hide_grok_if_empty()
-                db.adjust_user_balance(user["id"], cost)
-                self.send_json(500, {"success": False, "error": str(last_err)})
-            except Exception as e:
-                self.send_json(500, {"success": False, "error": str(e)})
-            return
-
-        # API GROK: Tải ảnh lên CinAI.tv MCP (hoặc host dự phòng) cho Grok Video (/api/grok/upload-image)
-        if path == "/api/grok/upload-image":
-            content_type = self.headers.get("Content-Type", "")
-            body = self.rfile.read(content_length)
-            try:
-                m = re.search(r"boundary=([^;\s]+)", content_type)
-                if not m:
-                    raise ValueError("Missing multipart boundary")
-                boundary = m.group(1).strip('"').encode("utf-8")
-                parts = body.split(b"--" + boundary)
-                uploaded_url = None
-                for part in parts:
-                    if b"Content-Disposition" not in part:
-                        continue
-                    part = part.lstrip(b"\r\n")
-                    if b"\r\n\r\n" not in part:
-                        continue
-                    header_bytes, file_bytes = part.split(b"\r\n\r\n", 1)
-                    if file_bytes.endswith(b"\r\n"):
-                        file_bytes = file_bytes[:-2]
-                    header_str = header_bytes.decode("utf-8", errors="ignore")
-                    fn_match = re.search(r'filename="([^"]+)"', header_str)
-                    filename = fn_match.group(1) if fn_match else "image.jpg"
-                    ct_match = re.search(r"Content-Type:\s*([^\r\n]+)", header_str, re.IGNORECASE)
-                    part_ct = ct_match.group(1).strip() if ct_match else "image/jpeg"
-
-                    # Ưu tiên upload trực tiếp qua CinAI.tv MCP upload_file
-                    candidates = db.get_active_grok_keys()
-                    for k in candidates:
-                        try:
-                            cli = CinaiTvMcpClient(k["api_key"])
-                            uploaded_url = cli.upload_file(filename, part_ct, file_bytes)
-                            if uploaded_url:
-                                break
-                        except Exception as up_err:
-                            if is_cinai_key_exhausted_error(up_err):
-                                db.delete_grok_key(k["id"])
-                                continue
-                            break
-
-                    # Fallback host trung gian nếu kho key đang trống
-                    if not uploaded_url:
-                        ok, res_url = upload_image_to_public_host(filename, part_ct, file_bytes)
-                        if ok:
-                            uploaded_url = res_url
-                        else:
-                            raise ValueError(res_url)
-                    break
-
-                if not uploaded_url:
-                    raise ValueError("Không nhận được dữ liệu ảnh")
-                self.send_json(200, {"success": True, "url": uploaded_url})
-            except Exception as e:
-                self.send_json(500, {"success": False, "error": str(e)})
-            return
-
-        # API GROK: Tạo video Grok qua CinAI.tv MCP (6s=300đ, cố định 720p, tự xoá key hết credit)
-        if path == "/api/grok/create-video":
-            user = self.get_authenticated_user()
-            if not user:
-                self.send_json(401, {"success": False, "error": "AUTH_REQUIRED", "message": "Vui lòng đăng nhập hoặc tạo tài khoản trước khi tạo video!"})
-                return
-            body = self.rfile.read(content_length)
-            try:
-                req_data = json.loads(body.decode("utf-8"))
-                prompt = (req_data.get("prompt") or "").strip()
-                image_url = (req_data.get("imageUrl") or "").strip()
-                aspect_ratio = str(req_data.get("aspectRatio") or "9:16").strip()
-                if aspect_ratio not in ("9:16", "2:3", "1:1", "3:2", "16:9"):
-                    aspect_ratio = "9:16"
-                # CinAI.tv Free plan cố định 6 giây (~30 credits)
-                grok_duration = 6
-
-                if not image_url and not prompt:
-                    self.send_json(400, {"success": False, "error": "Vui lòng chọn ảnh hoặc nhập mô tả (Prompt) cho Grok Video!"})
-                    return
-                if not prompt:
-                    prompt = "Chuyển động tự nhiên, mượt mà, sắc nét"
-
-                cost = GROK_PRICE_6S
-                if user["balance"] < cost:
-                    self.send_json(402, {
-                        "success": False,
-                        "error": "INSUFFICIENT_BALANCE",
-                        "message": f"Số dư của bạn không đủ ({user['balance']} đ). Lượt Grok Video {grok_duration}s cần {cost} đ. Vui lòng nạp thêm tiền!"
-                    })
-                    return
-
-                candidates = db.get_active_grok_keys()
-                if not candidates:
-                    auto_hide_grok_if_empty()
-                    self.send_json(503, {
-                        "success": False,
-                        "error": "Kho máy chủ Grok Video tạm thời hết key khả dụng (hệ thống đã tự ẩn tab Grok). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
-                    })
-                    return
-
-                # Xoay vòng (Round-Robin) qua tất cả key trong kho để mỗi video chạy 1 key riêng biệt,
-                # tránh dồn nhiều video vào chung 1 key gây lỗi parallel limit (chờ quá 12 phút) trên cinai.tv!
-                with GROK_RR_LOCK:
-                    start_idx = GROK_RR_INDEX % len(candidates)
-                    GROK_RR_INDEX += 1
-                candidates = candidates[start_idx:] + candidates[:start_idx]
-
-                # Trừ tiền khách trước
-                new_balance = db.adjust_user_balance(user["id"], -cost)
-                # Giá thực tế trên cinai.tv: Grok 6s = ~30 credits
-                min_credits_needed = 30
-
-                last_err = "Không thể tạo Grok Video lúc này"
-                for k in candidates:
-                    try:
-                        cli = CinaiTvMcpClient(k["api_key"])
-                        # Lớp 1: Kiểm tra số dư key trước khi gửi lệnh
-                        info = cli.whoami()
-                        bal = extract_cinai_tv_credits(info)
-                        if bal is not None and bal < min_credits_needed:
-                            # Dưới 30 credits không đủ tạo video 6s -> tự xoá hẳn key khỏi kho
-                            db.delete_grok_key(k["id"])
-                            last_err = f"Key chỉ còn {bal} credits -> đang tự chuyển sang key kế tiếp"
-                            continue
-
-                        gen_res = cli.generate_grok_video(
-                            prompt=prompt,
-                            duration=str(grok_duration),
-                            aspect_ratio=aspect_ratio,
-                            image_urls=[image_url] if image_url else None,
-                        )
-                        job_id = str(gen_res.get("job_id") or gen_res.get("id") or "").strip()
-                        if not job_id:
-                            raise RuntimeError(f"Không nhận được mã tác vụ từ Grok: {gen_res}")
-
-                        # Lớp 2: Đợi 5 giây kiểm tra estimate_cost từ cinai.tv — nếu thiếu credit thì tự xoá & xoay ngay sang key khác!
-                        time.sleep(5)
-                        try:
-                            st_check = cli.get_job(job_id)
-                            cst = str(st_check.get("status") or st_check.get("state") or "").lower()
-                            if cst in ("failed", "error", "canceled", "cancelled"):
-                                err_msg = str(st_check.get("error") or st_check.get("message") or st_check)
-                                if is_cinai_key_exhausted_error(err_msg) or "estimate_cost" in err_msg.lower():
-                                    db.delete_grok_key(k["id"])
-                                    last_err = f"Key không đủ credit ({err_msg}) -> đã tự xoay key"
-                                    continue
-                                raise RuntimeError(err_msg)
-                        except RuntimeError:
-                            raise
-                        except Exception:
-                            pass
-
-                        # Cập nhật số dư còn lại vào ghi chú key
-                        if bal is not None:
-                            est_left = max(0, int(bal - min_credits_needed))
-                            db.mark_grok_key_status(k["id"], "active", f"Còn ~{est_left} credits")
-
-                        db.add_grok_video(user["id"], job_id, f"[Grok {grok_duration}s] {prompt}", cost, k["api_key"])
-                        self.send_json(200, {
-                            "success": True,
-                            "callId": job_id,
-                            "remainingBalance": new_balance,
-                        })
-                        return
-                    except Exception as api_err:
-                        err_s = str(api_err)
-                        if is_cinai_key_exhausted_error(err_s) or "estimate_cost" in err_s.lower():
-                            # Tự động XOÁ hẳn key hết credit / lỗi khỏi kho Supabase và xoay ngay sang key kế tiếp
-                            db.delete_grok_key(k["id"])
-                            last_err = f"Key hết credit/lỗi (đã tự xoá): {err_s}"
-                            continue
-                        last_err = err_s
-                        break
-
-                # Hoàn tiền ngay nếu không tạo được video + tự ẩn tab Grok nếu đã hết sạch key active
-                auto_hide_grok_if_empty()
-                db.adjust_user_balance(user["id"], cost)
-                self.send_json(500, {"success": False, "error": str(last_err)})
-            except Exception as e:
-                self.send_json(500, {"success": False, "error": str(e)})
-            return
-
-        # API VEO 3.1 LITE: Tạo video Veo 3.1 Lite qua CinAI.tv MCP (6s có tiếng · 300đ · dùng chung kho Key cinai_sk_...)
-        if path == "/api/veo/create-video":
-            user = self.get_authenticated_user()
-            if not user:
-                self.send_json(401, {"success": False, "error": "AUTH_REQUIRED", "message": "Vui lòng đăng nhập hoặc tạo tài khoản trước khi tạo video!"})
-                return
-            body = self.rfile.read(content_length)
-            try:
-                req_data = json.loads(body.decode("utf-8"))
-                prompt = (req_data.get("prompt") or "").strip()
-                image_urls = [u.strip() for u in (req_data.get("imageUrls") or []) if isinstance(u, str) and u.strip()][:1]
-                aspect_ratio = req_data.get("aspectRatio") or "9:16"
-                if aspect_ratio not in ("16:9", "9:16"):
-                    aspect_ratio = "9:16"
-
-                if not prompt:
-                    if image_urls:
-                        prompt = "Chuyển động tự nhiên, sống động, có âm thanh chân thực"
-                    else:
-                        self.send_json(400, {"success": False, "error": "Vui lòng nhập mô tả video (Prompt) hoặc tải lên ảnh đầu vào cho Veo 3.1 Lite!"})
-                        return
-
-                cost = VEO_PRICE_6S
-                if user["balance"] < cost:
-                    self.send_json(402, {
-                        "success": False,
-                        "error": "INSUFFICIENT_BALANCE",
-                        "message": f"Số dư của bạn không đủ ({user['balance']} đ). Lượt Veo 3.1 Lite (6s có tiếng) cần {cost} đ. Vui lòng nạp thêm tiền!"
-                    })
-                    return
-
-                candidates = db.get_active_grok_keys()
-                if not candidates:
-                    auto_hide_grok_if_empty()
-                    self.send_json(503, {
-                        "success": False,
-                        "error": "Kho máy chủ Veo 3.1 Lite / Grok tạm thời hết key khả dụng (hệ thống đã tự ẩn). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
-                    })
-                    return
-
-                # Xoay vòng (Round-Robin) qua tất cả key trong kho
-                with GROK_RR_LOCK:
-                    start_idx = GROK_RR_INDEX % len(candidates)
-                    GROK_RR_INDEX += 1
-                candidates = candidates[start_idx:] + candidates[:start_idx]
-
-                # Trừ tiền khách trước
-                new_balance = db.adjust_user_balance(user["id"], -cost)
-                min_credits_needed = 20
-
-                last_err = "Không thể tạo video Veo 3.1 Lite lúc này"
-                for k in candidates:
-                    try:
-                        cli = CinaiTvMcpClient(k["api_key"])
-                        info = cli.whoami()
-                        bal = extract_cinai_tv_credits(info)
-                        if bal is not None and bal < min_credits_needed:
-                            db.delete_grok_key(k["id"])
-                            last_err = f"Key chỉ còn {bal} credits -> đang tự chuyển sang key kế tiếp"
-                            continue
-
-                        gen_res = cli.generate_veo_lite_video(
-                            prompt=prompt,
-                            aspect_ratio=aspect_ratio,
-                            image_urls=image_urls if image_urls else None,
-                        )
-                        job_id = str(gen_res.get("job_id") or gen_res.get("id") or "").strip()
-                        if not job_id:
-                            raise RuntimeError(f"Không nhận được mã tác vụ từ Veo 3.1 Lite: {gen_res}")
-
-                        # Đợi 5 giây xác nhận estimate_cost từ cinai.tv
-                        time.sleep(5)
-                        try:
-                            st_check = cli.get_job(job_id)
-                            cst = str(st_check.get("status") or st_check.get("state") or "").lower()
-                            if cst in ("failed", "error", "canceled", "cancelled"):
-                                err_msg = str(st_check.get("error") or st_check.get("message") or st_check)
-                                if is_cinai_key_exhausted_error(err_msg) or "estimate_cost" in err_msg.lower():
-                                    db.delete_grok_key(k["id"])
-                                    last_err = f"Key không đủ credit ({err_msg}) -> đã tự xoay key"
-                                    continue
-                                raise RuntimeError(err_msg)
-                        except RuntimeError:
-                            raise
-                        except Exception:
-                            pass
-
-                        if bal is not None:
-                            est_left = max(0, int(bal - min_credits_needed))
-                            db.mark_grok_key_status(k["id"], "active", f"Còn ~{est_left} credits")
-
-                        db.add_grok_video(user["id"], job_id, f"[Veo 3.1 Lite 6s] {prompt}", cost, k["api_key"])
-                        self.send_json(200, {
-                            "success": True,
-                            "callId": job_id,
-                            "remainingBalance": new_balance,
-                        })
-                        return
-                    except Exception as api_err:
-                        err_s = str(api_err)
-                        if is_cinai_key_exhausted_error(err_s) or "estimate_cost" in err_s.lower():
-                            db.delete_grok_key(k["id"])
-                            last_err = f"Key hết credit/lỗi (đã tự xoá): {err_s}"
+                            last_err = f"Key {prov} đang bận hoặc lỗi tạm thời -> thử key kế tiếp"
                             continue
                         last_err = err_s
                         break
