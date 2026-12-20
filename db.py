@@ -429,7 +429,6 @@ def add_grok_keys(raw_keys, tier="paid"):
     added = 0
     is_free_10s = (tier == "free_10s")
     target_status = "active_10s" if is_free_10s else "active"
-    target_note = "Miễn phí · Chỉ 10s (SangTao.ai)" if is_free_10s else "Trả phí · 10s/20s/30s (SangTao.ai)"
     if is_supabase_enabled():
         existing = s_req("grok_api_keys?select=api_key") or []
         exist_set = set(r.get("api_key", "").strip() for r in existing)
@@ -440,6 +439,12 @@ def add_grok_keys(raw_keys, tier="paid"):
             if len(k) < 8 or k in exist_set or k in seen:
                 continue
             seen.add(k)
+            prov = "Aimu.site" if k.startswith("sk-rs-") else "SangTao.ai"
+            target_note = (
+                f"Miễn phí · Chỉ 10s ({prov})"
+                if is_free_10s
+                else f"Trả phí · 10s/20s/30s ({prov})"
+            )
             to_insert.append({"api_key": k, "status": target_status, "note": target_note})
         if to_insert:
             try:
