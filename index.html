@@ -1167,88 +1167,6 @@
       renderMuseImageGrid();
     }
 
-    function setVeoRatio(ratio) {
-      veoAspectRatio = ratio === '16:9' ? '16:9' : '9:16';
-      const r169 = document.getElementById('veoRatio169');
-      const r916 = document.getElementById('veoRatio916');
-      if (r169 && r916) {
-        if (veoAspectRatio === '16:9') {
-          r169.className = 'py-2.5 rounded-xl border border-teal-500 bg-teal-500/15 text-teal-300 text-xs font-semibold flex flex-col items-center justify-center transition';
-          r916.className = 'py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition';
-        } else {
-          r916.className = 'py-2.5 rounded-xl border border-teal-500 bg-teal-500/15 text-teal-300 text-xs font-semibold flex flex-col items-center justify-center transition';
-          r169.className = 'py-2.5 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition';
-        }
-      }
-    }
-
-    async function handleVeoImageSelect(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const placeholder = document.getElementById('veoUploadPlaceholder');
-      const previewBox = document.getElementById('veoImagePreviewContainer');
-      const previewImg = document.getElementById('veoImagePreview');
-      const statusText = document.getElementById('veoUploadStatusText');
-
-      previewImg.src = URL.createObjectURL(file);
-      placeholder.classList.add('hidden');
-      previewBox.classList.remove('hidden');
-      statusText.className = 'text-xs text-teal-300 mt-1 font-medium';
-      statusText.textContent = '⏳ Đang tải ảnh lên máy chủ Veo 3...';
-      veoImageUrl = null;
-
-      const formData = new FormData();
-      formData.append('files', file);
-      try {
-        const res = await fetch('/api/grok/upload-image', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (data.success && data.url) {
-          veoImageUrl = data.url;
-          statusText.className = 'text-xs text-emerald-400 mt-1 font-medium';
-          statusText.textContent = '✓ Đã tải ảnh thành công!';
-        } else {
-          statusText.className = 'text-xs text-red-400 mt-1 font-medium';
-          statusText.textContent = '❌ Lỗi tải ảnh: ' + (data.error || 'Thử lại');
-        }
-      } catch (err) {
-        statusText.className = 'text-xs text-red-400 mt-1 font-medium';
-        statusText.textContent = '❌ Lỗi kết nối khi tải ảnh!';
-      }
-    }
-
-    function removeVeoImage(e) {
-      if (e) e.stopPropagation();
-      veoImageUrl = null;
-      const inp = document.getElementById('veoFileInput');
-      if (inp) inp.value = '';
-      const pb = document.getElementById('veoImagePreviewContainer');
-      const ph = document.getElementById('veoUploadPlaceholder');
-      if (pb) pb.classList.add('hidden');
-      if (ph) ph.classList.remove('hidden');
-    }
-
-    async function handleVeoEndImageSelect(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const st = document.getElementById('veoEndFrameStatusText');
-      st.textContent = '⏳ Đang tải ảnh cuối...';
-      veoEndImageUrl = null;
-      const formData = new FormData();
-      formData.append('files', file);
-      try {
-        const res = await fetch('/api/grok/upload-image', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (data.success && data.url) {
-          veoEndImageUrl = data.url;
-          st.textContent = '✓ Ảnh cuối: ' + file.name;
-        } else {
-          st.textContent = '❌ Lỗi tải ảnh cuối';
-        }
-      } catch (err) {
-        st.textContent = '❌ Lỗi kết nối';
-      }
-    }
-
     // Giá bán cho khách (Nhân đôi lợi nhuận / Muse 10s = 400đ, 20s = 800đ, 30s = 1.200đ)
     function calculatePrice() {
       const priceEl = document.getElementById('priceEstimate');
@@ -1709,53 +1627,6 @@
       }, 5000);
     }
 
-    function pollGrokJobStatus(callId, promptText) {
-      if (activePollingInterval) clearInterval(activePollingInterval);
-      const isVeo = (promptText || '').startsWith('[Veo 3');
-      const durMatch = (promptText || '').match(/(\d+s)/);
-      const durLabel = durMatch ? durMatch[1] : (isVeo ? '10s' : '15s');
-      const engineName = isVeo ? 'Veo 3' : 'Grok AI';
-      let stepPercent = 25;
-      activePollingInterval = setInterval(async () => {
-        try {
-          const res = await fetch('/api/grok/job/' + encodeURIComponent(callId));
-          const data = await res.json();
-          if (data.success) {
-            const st = data.status;
-            const statusBadge = document.getElementById('statusBadge');
-            const stepTitle = document.getElementById('loadingStepTitle');
-            const stepDesc = document.getElementById('loadingStepDesc');
-            const progressBar = document.getElementById('progressBar');
-            statusBadge.textContent = engineName + ' (' + durLabel + '): ' + st;
-            if (st === 'success' && data.videoUrl) {
-              clearInterval(activePollingInterval);
-              progressBar.style.width = '100%';
-              stepTitle.textContent = 'Hoàn tất ' + engineName + ' (' + durLabel + ')!';
-              showVideoResult(data.videoUrl, promptText);
-              setUIGenerating(false);
-              checkAuth();
-            } else if (st === 'failed') {
-              clearInterval(activePollingInterval);
-              alert(engineName + ' không thành công (' + (data.error || 'Lỗi xử lý') + '). Số dư đã được tự động hoàn lại vào ví của bạn.');
-              setUIGenerating(false);
-              checkAuth();
-            } else {
-              stepTitle.textContent = isVeo
-                ? 'Veo 3.1 Lite đang render video 6s có tiếng...'
-                : ('Grok AI đang render video ' + durLabel + ' (1080p)...');
-              stepDesc.textContent = isVeo
-                ? 'Đang xử lý khung hình & âm thanh Google AI'
-                : 'Đang xử lý khung hình siêu nét Full HD';
-              stepPercent = Math.min(stepPercent + 3, 88);
-              progressBar.style.width = stepPercent + '%';
-            }
-          }
-        } catch (e) {
-          console.error(e);
-        }
-      }, 5000);
-    }
-
     function pollJobStatus(jobId, promptText) {
       if (activePollingInterval) clearInterval(activePollingInterval);
 
@@ -2065,9 +1936,9 @@
       }
     }
 
-    // Áp dụng cấu hình Tab mặc định, Bật/Tắt Grok & Banner Thông báo từ Admin Panel
+    // Áp dụng cấu hình Tab mặc định, Bật/Tắt Muse 2 & Banner Thông báo từ Admin Panel
     let currentAnnouncementId = '';
-    let currentAnnouncementTab = 'grok';
+    let currentAnnouncementTab = 'muse';
     let initialConfigApplied = false;
 
     function renderAnnouncementBanner(cfg) {
