@@ -381,6 +381,21 @@ def update_grok_video_failed(call_id):
             print("[DB] Supabase update_grok_video_failed error:", e)
     return False
 
+def replace_muse_video_job(old_call_id, new_call_id, new_used_key):
+    """Chuyển tiếp cùng 1 đơn video sang job mới (SangTao.ai) khi Aimu.site lỗi timeout — không tạo dòng trùng, không trừ thêm tiền."""
+    if is_supabase_enabled():
+        try:
+            import urllib.parse
+            s_req(
+                f"user_videos?external_id=eq.{urllib.parse.quote(str(old_call_id))}",
+                method="PATCH",
+                data={"external_id": str(new_call_id), "used_key": str(new_used_key), "status": "processing"},
+            )
+            return True
+        except Exception as e:
+            print("[DB] Supabase replace_muse_video_job error:", e)
+    return False
+
 def get_grok_keys_summary():
     if is_supabase_enabled():
         try:
