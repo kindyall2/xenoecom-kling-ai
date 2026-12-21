@@ -990,6 +990,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 cfg = db.save_site_config(
                     default_tab=data.get("defaultTab") if "defaultTab" in data else None,
                     show_muse=data.get("showMuse") if "showMuse" in data else None,
+                    show_kling=data.get("showKling") if "showKling" in data else None,
                     announcement_text=data.get("announcementText") if "announcementText" in data else None,
                     announcement_btn_text=data.get("announcementBtnText") if "announcementBtnText" in data else None,
                     announcement_btn_tab=data.get("announcementBtnTab") if "announcementBtnTab" in data else None,
@@ -1426,6 +1427,12 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
         # API: TẠO VIDEO (CÓ KIỂM TRA & TRỪ TIỀN KHÁCH HÀNG)
         if path == "/api/create-video":
+            if not db.get_site_config().get("showKling", True):
+                self.send_json(503, {
+                    "success": False,
+                    "error": "Hệ thống Kling (Ảnh Sang Video & Motion Control) đang bảo trì. Quý khách vui lòng dùng tab Muse 2 (Vip)!"
+                })
+                return
             user = self.get_authenticated_user()
             if not user:
                 self.send_json(401, {"success": False, "error": "AUTH_REQUIRED", "message": "Vui lòng đăng nhập hoặc tạo tài khoản trước khi tạo video!"})
