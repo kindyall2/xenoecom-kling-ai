@@ -382,6 +382,25 @@ def is_sangtao_key_dead_error(err_str):
     return any(w in low for w in ("http 401", "unauthorized", "invalid api key", "invalid_api_key", "api key not found"))
 
 
+def sanitize_customer_error(msg, fallback="Hệ thống AI đang bận hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"):
+    """Ẩn tuyệt đối tên nhà cung cấp, URL API, thông tin key/credit nội bộ trước khi trả lỗi về cho khách hàng."""
+    s = str(msg or "").strip()
+    if not s:
+        return fallback
+    low = s.lower()
+    leak_words = (
+        "aimu", "sangtao", "klinggiare", "cinai",
+        "stai_", "sk-rs-", "kling_sk_", "api_key", "api key",
+        "key kế tiếp", "tạm ngưng", "kho api", "hết key", "mã tác vụ từ",
+        "credit", "availablecredit", "token", "quota", "estimate_cost",
+        "http 4", "http 5", "https://", "http://", "/v1/", "/v2/", "retry-after",
+        "agent_queue_full", "unauthorized", "forbidden", "traceback",
+    )
+    if any(w in low for w in leak_words):
+        return fallback
+    return s
+
+
 def auto_hide_grok_if_empty():
     """Tự động ẩn tab Muse Video (và chuyển tab mặc định về Ảnh Sang Video nếu đang chọn Muse) khi cả 2 kho (Trả phí & Miễn phí 10s) đều hết sạch key."""
     try:
@@ -662,7 +681,10 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         db.update_grok_video_failed(job_id)
                         if rec.get("user_id") and rec.get("cost"):
                             db.adjust_user_balance(rec["user_id"], int(rec["cost"]))
-                    err_msg = str(st_res.get("error") or st_res.get("failureKind") or "Lỗi xử lý")
+                    err_msg = sanitize_customer_error(
+                        st_res.get("error") or st_res.get("failureKind") or "",
+                        fallback="Tạo video không thành công (Đã hoàn tiền)",
+                    )
                     self.send_json(200, {"success": True, "status": "failed", "error": err_msg})
                     return
                 self.send_json(200, {"success": True, "status": st or "processing"})
@@ -809,9 +831,12 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         "videoUrl": video_url
                     })
             except urllib.error.HTTPError as e:
-                self.send_json(e.code, {"success": False, "error": e.read().decode("utf-8")})
+                raw_err = e.read().decode("utf-8", errors="replace")
+                print(f"[KLING] HTTP {e.code}: {raw_err[:300]}")
+                self.send_json(e.code, {"success": False, "error": sanitize_customer_error(raw_err)})
             except Exception as e:
-                self.send_json(500, {"success": False, "error": str(e)})
+                print(f"[KLING] Error: {e}")
+                self.send_json(500, {"success": False, "error": sanitize_customer_error(e)})
             return
 
         # API: Tải video MP4 trực tiếp về máy (Đảm bảo điện thoại iPhone/Android tải file MP4 thật, không ra file web)
@@ -1203,7 +1228,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         auto_hide_grok_if_empty()
                         self.send_json(503, {
                             "success": False,
-                            "error": "Kho máy chủ Muse Video tạm thời hết key khả dụng (hệ thống đã tự ẩn). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
+                            "error": "Máy chủ Muse 2 (Vip) đang tạm bảo trì. Quý khách vui lòng thử lại sau ít phút!"
                         })
                         return
                 else:
@@ -1213,18 +1238,18 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             auto_hide_grok_if_empty()
                             self.send_json(503, {
                                 "success": False,
-                                "error": "Kho máy chủ Muse Video tạm thời hết key khả dụng (hệ thống đã tự ẩn). Vui lòng dùng Ảnh Sang Video hoặc Motion Control!"
+                                "error": "Máy chủ Muse 2 (Vip) đang tạm bảo trì. Quý khách vui lòng thử lại sau ít phút!"
                             })
                         else:
                             self.send_json(503, {
                                 "success": False,
-                                "error": f"Kho API Trả phí (dùng cho video trên 10s) đang tạm hết key. Quý khách vui lòng chọn từ 6s–10s (vẫn hoạt động bình thường) hoặc dùng Ảnh Sang Video!"
+                                "error": "Gói trên 10 giây đang tạm bảo trì. Quý khách vui lòng chọn từ 6s–10s hoặc thử lại sau ít phút!"
                             })
                         return
 
                 new_balance = db.adjust_user_balance(user["id"], -cost)
 
-                last_err = "Không thể tạo Muse Video lúc này"
+                last_err = "Hệ thống AI đang bận hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                 for k in candidates:
                     k_status = k.get("status") or "active"
                     pool_tag = "10s" if k_status == "active_10s" else "Trả phí"
@@ -1245,7 +1270,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             else:
                                 lock_note = f" (đang giữ {format_muse_balance(locked, unit)})" if locked > 0 else ""
                                 db.mark_grok_key_status(k["id"], k_status, f"[{prov}] Còn {bal_fmt}{lock_note}")
-                            last_err = f"Key {prov} chỉ còn {bal_fmt} -> đang tự chuyển sang key kế tiếp"
+                            print(f"[MUSE] Skip key #{k['id']} ({prov}): bal={bal_fmt} < min_need={min_need}")
+                            last_err = "Máy chủ Muse 2 (Vip) đang tạm hết suất xử lý. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                             continue
 
                         gen_res = cli.generate_muse_video(
@@ -1274,18 +1300,19 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     except Exception as api_err:
                         err_s = str(api_err)
                         low = err_s.lower()
+                        print(f"[MUSE] Error on key #{k['id']} ({prov}): {err_s[:300]}")
                         if is_sangtao_key_dead_error(err_s):
                             # Xác minh lại qua get_balance_detail() trước khi tạm ngưng (TUYỆT ĐỐI không xoá mất!)
                             try:
                                 cli.get_balance_detail()
-                                last_err = f"Lỗi xác thực tạm thời ({prov}) -> đang thử key kế tiếp"
+                                last_err = "Hệ thống AI đang bận hoặc lỗi tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                                 continue
                             except Exception as verify_err:
                                 if is_sangtao_key_dead_error(verify_err):
                                     from datetime import datetime, timezone, timedelta
                                     ts = datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m %H:%M")
                                     db.mark_grok_key_status(k["id"], "invalid", f"[{prov} · {pool_tag} · {ts}] HTTP 401: {err_s[:90]}")
-                                last_err = f"Key {prov} không hợp lệ (đã tạm ngưng): {err_s}"
+                                last_err = "Máy chủ Muse 2 (Vip) đang tạm bảo trì. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                                 continue
                         if any(w in low for w in ("insufficient", "credit", "balance", "402")):
                             # Kiểm tra lại số dư thật (bao gồm lockedCredit) — chỉ tạm ngưng (KHÔNG xoá mất) khi thực sự cạn!
@@ -1303,19 +1330,23 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                                     db.mark_grok_key_status(k["id"], k_status, f"[{prov}] Còn {bal_fmt}{lock_note}")
                             except Exception:
                                 pass
-                            last_err = f"Key {prov} không đủ số dư cho lượt này -> đang thử key kế tiếp"
+                            last_err = "Máy chủ Muse 2 (Vip) đang tạm hết suất xử lý. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                             continue
                         if any(w in low for w in ("agent_queue_full", "429", "quota", "timeout", "502", "503", "504", "403", "lỗi kết nối")):
-                            last_err = f"Key {prov} đang bận hoặc lỗi tạm thời -> thử key kế tiếp"
+                            last_err = "Hệ thống AI đang quá tải hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                             continue
-                        last_err = err_s
+                        last_err = sanitize_customer_error(
+                            err_s,
+                            fallback="Yêu cầu tạo video tạm thời không xử lý được. Số dư của bạn đã được hoàn lại, vui lòng kiểm tra lại ảnh/mô tả hoặc thử lại sau!",
+                        )
                         break
 
                 auto_hide_grok_if_empty()
                 db.adjust_user_balance(user["id"], cost)
-                self.send_json(500, {"success": False, "error": str(last_err)})
+                self.send_json(500, {"success": False, "error": sanitize_customer_error(last_err)})
             except Exception as e:
-                self.send_json(500, {"success": False, "error": str(e)})
+                print(f"[MUSE] Unhandled create-video error: {e}")
+                self.send_json(500, {"success": False, "error": sanitize_customer_error(e)})
             return
 
         # API ADMIN: Nạp / Cộng / Trừ tiền khách hàng (/api/admin/users/adjust-balance)
@@ -1540,9 +1571,12 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     raise api_err
 
             except urllib.error.HTTPError as e:
-                self.send_json(e.code, {"success": False, "error": e.read().decode("utf-8")})
+                raw_err = e.read().decode("utf-8", errors="replace")
+                print(f"[KLING] HTTP {e.code}: {raw_err[:300]}")
+                self.send_json(e.code, {"success": False, "error": sanitize_customer_error(raw_err)})
             except Exception as e:
-                self.send_json(500, {"success": False, "error": str(e)})
+                print(f"[KLING] Error: {e}")
+                self.send_json(500, {"success": False, "error": sanitize_customer_error(e)})
             return
 
         # API: Bước 1 Upload thẳng từ trình duyệt lên Cloudflare R2 (không tốn băng thông Render)
