@@ -1590,6 +1590,7 @@
 
     function pollMuseJobStatus(jobId, promptText) {
       if (activePollingInterval) clearInterval(activePollingInterval);
+      let activeJobId = jobId;
       let progress = 12;
       const progressBar = document.getElementById('progressBar');
       const statusBadge = document.getElementById('statusBadge');
@@ -1599,9 +1600,12 @@
 
       activePollingInterval = setInterval(async () => {
         try {
-          const res = await fetch('/api/muse/job/' + encodeURIComponent(jobId));
+          const res = await fetch('/api/muse/job/' + encodeURIComponent(activeJobId));
           const data = await res.json();
           if (data.success) {
+            if (data.newJobId) {
+              activeJobId = data.newJobId;
+            }
             const st = (data.status || 'processing').toLowerCase();
             statusBadge.textContent = 'Muse ' + durLabel + ': ' + st;
             if (progress < 93) {
