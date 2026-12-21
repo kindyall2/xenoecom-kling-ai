@@ -139,18 +139,22 @@
         <div class="flex flex-wrap items-center gap-2.5">
           <div class="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-gray-900 border border-gray-800">
             <span class="text-[11px] text-gray-400 px-2 font-medium">Mặc định:</span>
-            <button type="button" id="cfgTabImage" onclick="updateSiteConfig('image', siteCfgShowMuse)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition">
+            <button type="button" id="cfgTabImage" onclick="updateSiteConfig('image', siteCfgShowMuse, true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition">
               Ảnh Sang Video
             </button>
-            <button type="button" id="cfgTabMuse" onclick="updateSiteConfig('muse', true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
+            <button type="button" id="cfgTabMuse" onclick="updateSiteConfig('muse', true, siteCfgShowKling)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
               Muse 2 (Vip)
             </button>
-            <button type="button" id="cfgTabMotion" onclick="updateSiteConfig('motion', siteCfgShowMuse)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
+            <button type="button" id="cfgTabMotion" onclick="updateSiteConfig('motion', siteCfgShowMuse, true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition">
               Motion Control
             </button>
           </div>
 
-          <button type="button" id="cfgToggleMuse" onclick="updateSiteConfig(siteCfgDefaultTab, !siteCfgShowMuse)" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
+          <button type="button" id="cfgToggleKling" onclick="updateSiteConfig(siteCfgDefaultTab, siteCfgShowMuse, !siteCfgShowKling)" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
+            Tab Kling (Ảnh &amp; Motion): Đang HIỆN
+          </button>
+
+          <button type="button" id="cfgToggleMuse" onclick="updateSiteConfig(siteCfgDefaultTab, !siteCfgShowMuse, siteCfgShowKling)" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
             Tab Muse 2 (Vip): Đang HIỆN
           </button>
         </div>
@@ -834,17 +838,29 @@
 
     let siteCfgDefaultTab = 'image';
     let siteCfgShowMuse = true;
+    let siteCfgShowKling = true;
 
     function renderSiteConfigUI() {
       const bImg = document.getElementById('cfgTabImage');
       const bMuse = document.getElementById('cfgTabMuse');
       const bMot = document.getElementById('cfgTabMotion');
       const bTog = document.getElementById('cfgToggleMuse');
+      const bTogKling = document.getElementById('cfgToggleKling');
 
       const offCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white transition';
       if (bImg) bImg.className = siteCfgDefaultTab === 'image' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow transition' : offCls;
       if (bMuse) bMuse.className = siteCfgDefaultTab === 'muse' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 text-white shadow transition' : offCls;
       if (bMot) bMot.className = siteCfgDefaultTab === 'motion' ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white shadow transition' : offCls;
+
+      if (bTogKling) {
+        if (siteCfgShowKling) {
+          bTogKling.className = 'px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition';
+          bTogKling.textContent = 'Tab Kling (Ảnh & Motion): Đang HIỆN';
+        } else {
+          bTogKling.className = 'px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/30 text-xs font-bold transition';
+          bTogKling.textContent = 'Tab Kling (Ảnh & Motion): Đang ẨN (Bảo trì)';
+        }
+      }
 
       if (bTog) {
         if (siteCfgShowMuse) {
@@ -864,6 +880,7 @@
         if (data.success) {
           siteCfgDefaultTab = data.defaultTab || 'image';
           siteCfgShowMuse = data.showMuse !== false;
+          siteCfgShowKling = data.showKling !== false;
           renderSiteConfigUI();
           renderAnnouncementAdminUI(data);
         }
@@ -939,21 +956,26 @@
       }
     }
 
-    async function updateSiteConfig(defaultTab, showMuse) {
+    async function updateSiteConfig(defaultTab, showMuse, showKling = siteCfgShowKling) {
       const token = localStorage.getItem('xenoecom_admin_token');
       try {
         const res = await fetch('/api/admin/site-config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
-          body: JSON.stringify({ defaultTab, showMuse })
+          body: JSON.stringify({ defaultTab, showMuse, showKling })
         });
         const data = await res.json();
         if (data.success) {
           siteCfgDefaultTab = data.defaultTab;
           siteCfgShowMuse = data.showMuse !== false;
+          siteCfgShowKling = data.showKling !== false;
           renderSiteConfigUI();
           const nameMap = { image: 'Ảnh Sang Video', muse: 'Muse 2 (Vip)', motion: 'Motion Control' };
-          alert('Đã lưu! Mặc định: ' + (nameMap[siteCfgDefaultTab] || siteCfgDefaultTab) + ' · Tab Muse 2 (Vip): ' + (siteCfgShowMuse ? 'Đang HIỆN' : 'Đang ẨN'));
+          alert(
+            'Đã lưu! Mặc định: ' + (nameMap[siteCfgDefaultTab] || siteCfgDefaultTab) +
+            ' · Kling (Ảnh & Motion): ' + (siteCfgShowKling ? 'Đang HIỆN' : 'Đang ẨN') +
+            ' · Muse 2 (Vip): ' + (siteCfgShowMuse ? 'Đang HIỆN' : 'Đang ẨN')
+          );
         } else {
           alert('Lỗi lưu cài đặt: ' + (data.error || 'Không xác định'));
         }
