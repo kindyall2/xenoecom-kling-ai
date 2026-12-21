@@ -907,6 +907,7 @@
         generalSettings.classList.add('hidden');
       }
       onModelChange();
+      updateGenerateBtnMaintenanceState();
     }
 
     function onModelChange() {
@@ -1915,26 +1916,46 @@
       renderHistory();
     }
 
+    let isKlingMaintenance = false;
+
+    function updateGenerateBtnMaintenanceState() {
+      const btn = document.getElementById('btnGenerate');
+      const btnText = document.getElementById('btnGenerateText');
+      if (!btn || !btnText) return;
+      const isKlingTab = (currentMode === 'image' || currentMode === 'motion');
+      if (isKlingMaintenance && isKlingTab) {
+        btn.disabled = true;
+        btnText.textContent = 'Kling Đang Bảo Trì (Hãy Dùng Muse 2)';
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
+      } else {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+        btnText.textContent = 'Bắt Đầu Tạo Video';
+      }
+    }
+
     async function checkSystemStatus() {
       try {
         const res = await fetch('/api/system/status');
         const data = await res.json();
         const banner = document.getElementById('maintenanceBanner');
         const text = document.getElementById('maintenanceMessageText');
-        const btn = document.getElementById('btnGenerate');
-        const btnText = document.getElementById('btnGenerateText');
+
+
         if (data && data.status && data.status.maintenance) {
+          isKlingMaintenance = true;
           banner.classList.remove('hidden');
-          if (data.status.maintenanceMessage) text.textContent = data.status.maintenanceMessage;
-          btn.disabled = true;
-          btnText.textContent = 'Máy Chủ Đang Bảo Trì...';
-          btn.classList.add('opacity-50', 'cursor-not-allowed');
-        } else {
+          text.textContent = data.status.maintenanceMessage || 'Kling (Ảnh Sang Video & Motion Control) đang bảo trì — Muse 2 (Vip) vẫn hoạt động bình thường!';
+
+
+
+        } else 
           banner.classList.add('hidden');
-          btn.disabled = false;
-          btn.classList.remove('opacity-50', 'cursor-not-allowed');
-          btnText.textContent = 'Bắt Đầu Tạo Video';
+
+
+
         }
+        updateGenerateBtnMaintenanceState();
       } catch (e) {
         console.error(e);
       }
