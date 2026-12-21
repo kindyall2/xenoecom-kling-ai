@@ -1963,7 +1963,8 @@
       const showBtn = Boolean(
         (cfg.announcementBtnText || '').trim() &&
         currentAnnouncementTab &&
-        (currentAnnouncementTab !== 'muse' || cfg.showMuse !== false)
+        (currentAnnouncementTab !== 'muse' || cfg.showMuse !== false) &&
+        ((currentAnnouncementTab !== 'image' && currentAnnouncementTab !== 'motion') || cfg.showKling !== false)
       );
       if (btnEl && btnLabel) {
         if (showBtn) {
@@ -1999,24 +2000,41 @@
         const cfg = await res.json();
         if (!cfg || !cfg.success) return;
         const tabBar = document.getElementById('mainModeTabs');
+        const tabImage = document.getElementById('tabImage');
         const tabMuse = document.getElementById('tabMuse');
+        const tabMotion = document.getElementById('tabMotion');
         const showMuse = cfg.showMuse !== false;
+        const showKling = cfg.showKling !== false;
+
+        if (tabImage) {
+          tabImage.style.display = showKling ? '' : 'none';
+          if (showKling) tabImage.classList.remove('hidden');
+          else tabImage.classList.add('hidden');
+        }
+        if (tabMotion) {
+          tabMotion.style.display = showKling ? '' : 'none';
+          if (showKling) tabMotion.classList.remove('hidden');
+          else tabMotion.classList.add('hidden');
+        }
         if (tabMuse) {
           tabMuse.style.display = showMuse ? '' : 'none';
           if (showMuse) tabMuse.classList.remove('hidden');
           else tabMuse.classList.add('hidden');
         }
         if (tabBar) {
-          tabBar.classList.remove('grid-cols-2', 'grid-cols-3', 'grid-cols-4');
-          tabBar.classList.add(showMuse ? 'grid-cols-3' : 'grid-cols-2');
+          tabBar.classList.remove('grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4');
+          const visibleCount = (showKling ? 2 : 0) + (showMuse ? 1 : 0);
+          tabBar.classList.add(visibleCount <= 1 ? 'grid-cols-1' : (visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3'));
         }
         if (isInitial || !initialConfigApplied) {
           initialConfigApplied = true;
-          let targetTab = cfg.defaultTab || 'image';
-          if (!showMuse && targetTab === 'muse') targetTab = 'image';
+          let targetTab = cfg.defaultTab || (showKling ? 'image' : 'muse');
+          if (!showMuse && targetTab === 'muse' && showKling) targetTab = 'image';
+          if (!showKling && (targetTab === 'image' || targetTab === 'motion') && showMuse) targetTab = 'muse';
           switchMode(targetTab);
-        } else if (!showMuse && currentMode === 'muse') {
-          switchMode('image');
+        } else {
+          if (!showMuse && currentMode === 'muse' && showKling) switchMode('image');
+          if (!showKling && (currentMode === 'image' || currentMode === 'motion') && showMuse) switchMode('muse');
         }
         renderAnnouncementBanner(cfg);
       } catch (e) {}
