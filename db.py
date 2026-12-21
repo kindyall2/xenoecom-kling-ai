@@ -502,6 +502,7 @@ def get_site_config():
     cfg = {
         "defaultTab": "image",
         "showMuse": True,
+        "showKling": True,
         "announcementText": "",
         "announcementBtnText": "Tạo ngay Muse",
         "announcementBtnTab": "muse",
@@ -516,6 +517,8 @@ def get_site_config():
                     cfg["defaultTab"] = saved["defaultTab"]
                 if "showMuse" in saved:
                     cfg["showMuse"] = bool(saved["showMuse"])
+                if "showKling" in saved:
+                    cfg["showKling"] = bool(saved["showKling"])
                 if "announcementText" in saved:
                     cfg["announcementText"] = str(saved.get("announcementText") or "")
                 if "announcementBtnText" in saved:
@@ -526,18 +529,24 @@ def get_site_config():
                     cfg["announcementId"] = str(saved.get("announcementId") or "")
         except Exception as e:
             print("[DB] Supabase get_site_config error:", e)
-    if not cfg["showMuse"] and cfg["defaultTab"] == "muse":
+    if not cfg["showMuse"] and cfg["defaultTab"] == "muse" and cfg["showKling"]:
         cfg["defaultTab"] = "image"
+    if not cfg["showKling"] and cfg["defaultTab"] in ("image", "motion") and cfg["showMuse"]:
+        cfg["defaultTab"] = "muse"
     return cfg
 
-def save_site_config(default_tab=None, show_muse=None, announcement_text=None, announcement_btn_text=None, announcement_btn_tab=None):
+def save_site_config(default_tab=None, show_muse=None, show_kling=None, announcement_text=None, announcement_btn_text=None, announcement_btn_tab=None):
     cfg = get_site_config()
     if default_tab is not None:
         cfg["defaultTab"] = default_tab if default_tab in ("image", "muse", "motion") else "image"
     if show_muse is not None:
         cfg["showMuse"] = bool(show_muse)
-    if not cfg["showMuse"] and cfg["defaultTab"] == "muse":
+    if show_kling is not None:
+        cfg["showKling"] = bool(show_kling)
+    if not cfg["showMuse"] and cfg["defaultTab"] == "muse" and cfg["showKling"]:
         cfg["defaultTab"] = "image"
+    if not cfg["showKling"] and cfg["defaultTab"] in ("image", "motion") and cfg["showMuse"]:
+        cfg["defaultTab"] = "muse"
     if announcement_text is not None:
         new_txt = str(announcement_text).strip()
         if new_txt != cfg.get("announcementText"):
