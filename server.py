@@ -26,6 +26,8 @@ import db
 GROK_RR_LOCK = threading.Lock()
 GROK_RR_INDEX = 0
 MUSE_10S_RR_INDEX = 0
+AIMU_DOWN_UNTIL = 0.0
+AIMU_COOLDOWN_SEC = 120  # Khi Aimu.site lỗi 5xx/502/timeout -> tự chuyển thẳng sang SangTao.ai trong 2 phút rồi thử lại
 GIFT_LOCK = threading.Lock()
 
 PORT = int(os.environ.get("PORT", 8080))
@@ -870,7 +872,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        global GROK_RR_INDEX, MUSE_10S_RR_INDEX
+        global GROK_RR_INDEX, MUSE_10S_RR_INDEX, AIMU_DOWN_UNTIL
         path = self.path.split("?")[0]
         content_length = int(self.headers.get("Content-Length", 0))
 
@@ -1205,22 +1207,39 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 paid_keys = db.get_active_grok_keys()
                 free_10s_keys = db.get_active_muse_10s_keys()
 
-                # Định tuyến 2 kho API:
-                # - Khách chọn 10s: ưu tiên dùng kho API Miễn Phí (chỉ 10s) trước, hết/bận mới tự chuyển sang kho Trả Phí
-                # - Khách chọn 20s / 30s: CHỈ dùng kho API Trả Phí (không bao giờ đụng vào kho Miễn Phí 10s)
+                # Định tuyến 2 kho API + Ưu tiên Aimu.site trước, tự động dự phòng sang SangTao.ai khi Aimu lỗi:
+                # - Khách chọn 6s–10s: ưu tiên kho API Miễn Phí (chỉ 10s) trước, hết/lỗi mới tự chuyển sang kho Trả Phí
+                # - Khách chọn 11s–30s: CHỈ dùng kho API Trả Phí (không bao giờ đụng vào kho Miễn Phí 10s)
+                # - Trong mỗi kho: luôn ưu tiên Aimu.site trước; nếu Aimu đang lỗi (502/5xx/timeout) -> nhảy thẳng sang SangTao.ai!
+                now_ts = time.time()
+                aimu_is_down = now_ts < AIMU_DOWN_UNTIL
+
+                def _order_pool(pool_keys, rr_idx):
+                    if not pool_keys:
+                        return []
+                    aimu_list = [x for x in pool_keys if is_aimu_key(x.get("api_key"))]
+                    st_list = [x for x in pool_keys if not is_aimu_key(x.get("api_key"))]
+                    if aimu_list:
+                        ai = rr_idx % len(aimu_list)
+                        aimu_list = aimu_list[ai:] + aimu_list[:ai]
+                    if st_list:
+                        si = rr_idx % len(st_list)
+                        st_list = st_list[si:] + st_list[:si]
+                    if aimu_is_down and st_list:
+                        # Aimu đang lỗi tạm -> chạy thẳng SangTao.ai (0s chờ), vẫn giữ Aimu cuối làm dự phòng chót
+                        return st_list + aimu_list
+                    # Bình thường -> ưu tiên Aimu.site trước, lỗi tự động chuyển ngay sang SangTao.ai
+                    return aimu_list + st_list
+
                 with GROK_RR_LOCK:
+                    idx10 = MUSE_10S_RR_INDEX
                     if free_10s_keys:
-                        idx10 = MUSE_10S_RR_INDEX % len(free_10s_keys)
                         MUSE_10S_RR_INDEX += 1
-                        rot_free_10s = free_10s_keys[idx10:] + free_10s_keys[:idx10]
-                    else:
-                        rot_free_10s = []
+                    idx_paid = GROK_RR_INDEX
                     if paid_keys:
-                        idx_paid = GROK_RR_INDEX % len(paid_keys)
                         GROK_RR_INDEX += 1
-                        rot_paid = paid_keys[idx_paid:] + paid_keys[:idx_paid]
-                    else:
-                        rot_paid = []
+                rot_free_10s = _order_pool(free_10s_keys, idx10)
+                rot_paid = _order_pool(paid_keys, idx_paid)
 
                 if muse_duration <= 10:
                     candidates = rot_free_10s + rot_paid
@@ -1250,10 +1269,15 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 new_balance = db.adjust_user_balance(user["id"], -cost)
 
                 last_err = "Hệ thống AI đang bận hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
+                aimu_failed_this_req = False
                 for k in candidates:
                     k_status = k.get("status") or "active"
                     pool_tag = "10s" if k_status == "active_10s" else "Trả phí"
                     prov = get_muse_provider_name(k["api_key"])
+                    is_aimu = is_aimu_key(k["api_key"])
+                    if aimu_failed_this_req and is_aimu:
+                        # Đã biết Aimu đang sập/lỗi trong chính lượt này -> bỏ qua các key Aimu còn lại, chuyển ngay sang SangTao.ai!
+                        continue
                     unit = "credits"
                     try:
                         cli = get_muse_client(k["api_key"])
@@ -1332,7 +1356,17 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                                 pass
                             last_err = "Máy chủ Muse 2 (Vip) đang tạm hết suất xử lý. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                             continue
-                        if any(w in low for w in ("agent_queue_full", "429", "quota", "timeout", "502", "503", "504", "403", "lỗi kết nối")):
+                        if any(w in low for w in ("agent_queue_full", "429", "quota", "timeout", "500", "502", "503", "504", "403", "bad gateway", "lỗi kết nối", "không hợp lệ", "eof", "ssl", "reset", "timed out")):
+                            if is_aimu:
+                                # Aimu đang sập/lỗi -> đánh dấu nghỉ 2 phút & nhảy thẳng sang SangTao.ai!
+                                AIMU_DOWN_UNTIL = time.time() + AIMU_COOLDOWN_SEC
+                                aimu_failed_this_req = True
+                                print(f"[MUSE] Aimu circuit breaker OPEN for {AIMU_COOLDOWN_SEC}s -> failing over to SangTao.ai")
+                            last_err = "Hệ thống AI đang quá tải hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
+                            continue
+                        if is_aimu:
+                            # Mọi lỗi khác từ Aimu (kể cả lỗi prompt/400) -> không dừng giữa chừng, thử ngay sang SangTao.ai!
+                            aimu_failed_this_req = True
                             last_err = "Hệ thống AI đang quá tải hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                             continue
                         last_err = sanitize_customer_error(
