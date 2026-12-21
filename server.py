@@ -871,8 +871,9 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json(200, {"success": True, "videos": videos})
             return
 
-        # API: Kiểm tra trạng thái bảo trì hệ thống
+        # API: Kiểm tra trạng thái bảo trì hệ thống (chỉ riêng Kling — Muse 2 vẫn chạy độc lập!)
         if path == "/api/system/status":
+            kling_maint_msg = "Kling (Ảnh Sang Video & Motion Control) đang bảo trì — Muse 2 (Vip) vẫn hoạt động bình thường!"
             try:
                 req = urllib.request.Request(
                     f"{API_BASE}/api/v1/system/status",
@@ -880,6 +881,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 )
                 with urllib.request.urlopen(req, timeout=8) as res:
                     data = json.loads(res.read().decode("utf-8"))
+                    if isinstance(data, dict) and data.get("maintenance"):
+                        data["maintenanceMessage"] = kling_maint_msg
                     self.send_json(200, {"success": True, "status": data})
             except urllib.error.HTTPError as e:
                 if e.code == 503:
@@ -887,7 +890,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         "success": True,
                         "status": {
                             "maintenance": True,
-                            "maintenanceMessage": "Hệ thống đang bảo trì để nâng cấp (dự kiến hoàn tất trong khoảng 10 phút). Video đang render vẫn tiếp tục bình thường."
+                            "maintenanceMessage": kling_maint_msg
                         }
                     })
                     return
@@ -897,7 +900,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     "success": True,
                     "status": {
                         "maintenance": True,
-                        "maintenanceMessage": "Máy chủ AI đang bảo trì định kỳ. Quý khách vui lòng quay lại sau ít phút!"
+                        "maintenanceMessage": kling_maint_msg
                     }
                 })
             return
