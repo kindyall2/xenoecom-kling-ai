@@ -151,7 +151,7 @@
       <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
         <button id="adminAnnouncementBtn" type="button" onclick="handleAnnouncementAction()" class="hidden px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white text-xs font-bold shadow-md flex items-center gap-1.5 transition">
           <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-          <span id="adminAnnouncementBtnLabel">Tạo ngay Grok</span>
+          <span id="adminAnnouncementBtnLabel">Tạo ngay Muse</span>
         </button>
         <button type="button" onclick="dismissAnnouncement()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition" title="Đóng thông báo">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -917,7 +917,7 @@
       const audioToggle = document.getElementById('audioToggle');
       const audioNote = document.getElementById('audioNoteText');
 
-      if (currentMode === 'motion' || currentMode === 'grok' || currentMode === 'veo') {
+      if (currentMode === 'motion') {
         calculatePrice();
         return;
       }
@@ -1132,7 +1132,7 @@
 
       renderMuseImageGrid();
 
-      // Upload từng ảnh lên SangTao.ai presign
+      // Upload từng ảnh tham chiếu lên máy chủ
       await Promise.all(newItems.map(async (item) => {
         const formData = new FormData();
         formData.append('files', item.file);
