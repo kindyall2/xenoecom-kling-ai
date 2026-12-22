@@ -29,7 +29,8 @@ MUSE_10S_RR_INDEX = 0
 AIMU_DOWN_UNTIL = 0.0
 AIMU_COOLDOWN_SEC = 120  # Khi Aimu.site lỗi 5xx/502/timeout -> tự chuyển thẳng sang SangTao.ai trong 2 phút rồi thử lại
 MUSE_RETRY_LOCK = threading.Lock()
-MUSE_RETRY_CACHE = {}       # {aimu_job_id: {muse_prompt, duration, aspect_ratio, image_urls, created_at}}
+MUSE_RETRY_CACHE = {}       # {job_id: {muse_prompt, duration, aspect_ratio, image_urls, retries, created_at}}
+MUSE_MAX_AIMU_RETRIES = 2   # Tối đa tạo lại 2 lần trên chính Aimu.site khi SangTao.ai hết hàng (tổng tối đa 3 lượt/đơn)
 MUSE_FAILOVER_IN_FLIGHT = set()
 MUSE_FAILOVER_DONE = set()
 GIFT_LOCK = threading.Lock()
@@ -379,8 +380,8 @@ def format_muse_balance(val, unit="credits"):
     return f"{txt} credits"
 
 
-def save_muse_retry_ctx(job_id, muse_prompt, duration, aspect_ratio, image_urls):
-    """Lưu tạm thông số gốc (gồm cả ảnh tham chiếu) để tự động chuyển sang SangTao.ai nếu job Aimu bị Timeout/lỗi."""
+def save_muse_retry_ctx(job_id, muse_prompt, duration, aspect_ratio, image_urls, retries=0):
+    """Lưu tạm thông số gốc (gồm cả ảnh tham chiếu) để tự động tạo lại trên SangTao.ai hoặc chính Aimu.site nếu job bị Timeout/lỗi."""
     now = time.time()
     with MUSE_RETRY_LOCK:
         stale = [k for k, v in MUSE_RETRY_CACHE.items() if now - v.get("created_at", 0) > 3600]
@@ -393,6 +394,7 @@ def save_muse_retry_ctx(job_id, muse_prompt, duration, aspect_ratio, image_urls)
             "duration": int(duration),
             "aspect_ratio": str(aspect_ratio),
             "image_urls": list(image_urls or []),
+            "retries": int(retries),
             "created_at": now,
         }
 
@@ -417,7 +419,7 @@ def is_aimu_failover_error(err_msg):
 
 
 def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
-    """Khi job Aimu.site lỗi Timeout/upstream -> tự động chạy lại chính xác ảnh + prompt đó trên SangTao.ai, trả new_job_id nếu thành công."""
+    """Khi job Aimu.site lỗi Timeout/upstream -> ưu tiên chạy lại trên SangTao.ai; nếu SangTao.ai hết hàng thì tự tạo lệnh mới trên chính Aimu.site (ưu tiên key Aimu khác, tối đa 2 lần tạo lại)."""
     old_job_id = str(old_job_id or "").strip()
     if not old_job_id or not is_aimu_key(old_used_key) or not is_aimu_failover_error(err_msg):
         return None
@@ -431,13 +433,17 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
 
     try:
         dur = max(MUSE_MIN_DURATION, min(MUSE_MAX_DURATION, int(ctx["duration"])))
+        cur_retries = int(ctx.get("retries") or 0)
         min_credits = round(dur * MUSE_CREDIT_PER_SEC, 1)
-        paid_st = [k for k in db.get_active_grok_keys() if not is_aimu_key(k.get("api_key"))]
-        free_st = [k for k in db.get_active_muse_10s_keys() if not is_aimu_key(k.get("api_key"))]
-        st_cands = (free_st + paid_st) if dur <= 10 else paid_st
-        if not st_cands:
-            return None
 
+        all_paid = db.get_active_grok_keys()
+        all_free = db.get_active_muse_10s_keys()
+
+        paid_st = [k for k in all_paid if not is_aimu_key(k.get("api_key"))]
+        free_st = [k for k in all_free if not is_aimu_key(k.get("api_key"))]
+        st_cands = (free_st + paid_st) if dur <= 10 else paid_st
+
+        # 1) Thử SangTao.ai trước (nếu còn key đủ credit)
         for k in st_cands:
             k_status = k.get("status") or "active"
             try:
@@ -465,6 +471,50 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
                 return new_job_id
             except Exception as st_err:
                 print(f"[MUSE-FAILOVER] SangTao key #{k['id']} failed: {str(st_err)[:160]}")
+                continue
+
+        # 2) SangTao.ai hết hàng / lỗi -> TỰ ĐỘNG TẠO LỆNH MỚI TRÊN CHÍNH AIMU.SITE (tối đa MUSE_MAX_AIMU_RETRIES lần)
+        if cur_retries >= MUSE_MAX_AIMU_RETRIES:
+            print(f"[MUSE-FAILOVER] Aimu {old_job_id} đã tạo lại đủ {cur_retries} lần -> dừng và hoàn tiền khách")
+            return None
+
+        aimu_pool = ([k for k in all_free if is_aimu_key(k.get("api_key"))] + [k for k in all_paid if is_aimu_key(k.get("api_key"))]) if dur <= 10 else [k for k in all_paid if is_aimu_key(k.get("api_key"))]
+        if not aimu_pool:
+            return None
+
+        # Ưu tiên thử key Aimu KHÁC với key vừa lỗi trước (tránh key đang bị kẹt/limit 7 ngày)
+        diff_keys = [k for k in aimu_pool if (k.get("api_key") or "").strip() != (old_used_key or "").strip()]
+        same_keys = [k for k in aimu_pool if (k.get("api_key") or "").strip() == (old_used_key or "").strip()]
+        aimu_cands = diff_keys + same_keys
+
+        for k in aimu_cands:
+            k_status = k.get("status") or "active"
+            try:
+                cli = AimuMuseClient(k["api_key"])
+                bal, _locked = cli.get_balance_detail()
+                unit = getattr(cli, "balance_unit", "credits")
+                min_need = 1000.0 if unit == "tokens" else (1.0 if unit in ("đ", "quota") else min_credits)
+                if bal < min_need:
+                    continue
+                gen_res = cli.generate_muse_video(
+                    prompt=ctx["muse_prompt"],
+                    duration=dur,
+                    aspect_ratio=ctx["aspect_ratio"],
+                    reference_images=ctx["image_urls"] if ctx["image_urls"] else None,
+                )
+                new_job_id = str(gen_res.get("jobId") or gen_res.get("job_id") or "").strip()
+                if not new_job_id or new_job_id == old_job_id:
+                    continue
+                db.mark_grok_key_status(k["id"], k_status, f"[Aimu.site] Còn {format_muse_balance(bal, unit)}")
+                db.replace_muse_video_job(old_job_id, new_job_id, k["api_key"])
+                save_muse_retry_ctx(new_job_id, ctx["muse_prompt"], dur, ctx["aspect_ratio"], ctx["image_urls"], retries=cur_retries + 1)
+                with MUSE_RETRY_LOCK:
+                    MUSE_FAILOVER_DONE.add(old_job_id)
+                    MUSE_RETRY_CACHE.pop(old_job_id, None)
+                print(f"[MUSE-RETRY-AIMU] Aimu {old_job_id} ({str(err_msg)[:60]}) -> Aimu {new_job_id} (key #{k['id']}, retry {cur_retries + 1}/{MUSE_MAX_AIMU_RETRIES}, {dur}s)")
+                return new_job_id
+            except Exception as ai_err:
+                print(f"[MUSE-RETRY-AIMU] Aimu key #{k['id']} failed: {str(ai_err)[:160]}")
                 continue
         return None
     finally:
@@ -895,7 +945,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     })
                     return
                 self.send_json(e.code, {"success": False, "error": str(e)})
-            except Exception as e:
+            except Exception:
                 self.send_json(200, {
                     "success": True,
                     "status": {
