@@ -777,10 +777,12 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(200, {"success": True, "user": user})
             return
 
-        # API PUBLIC: Lấy cấu hình giao diện Web (Tab mặc định & Bật/Tắt Grok Video)
+        # API PUBLIC: Lấy cấu hình giao diện Web (Tab mặc định, Bật/Tắt Kling & Muse 2, và thời lượng Muse tối đa hiện khả dụng)
         if path == "/api/site-config":
             auto_hide_grok_if_empty()
             cfg = db.get_site_config()
+            has_paid = bool(db.get_active_grok_keys())
+            cfg["museMaxDuration"] = 30 if has_paid else 10
             self.send_json(200, {"success": True, **cfg})
             return
 
