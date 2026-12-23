@@ -418,10 +418,43 @@ def is_aimu_failover_error(err_msg):
     ))
 
 
+def is_sangtao_retryable_error(err_msg):
+    """Chỉ tự động tạo lại 1 lần trên SangTao.ai với lỗi tạm thời / QA (sai độ dài/khung hình) — không retry lỗi vi phạm chính sách."""
+    low = str(err_msg or "").lower()
+    if any(b in low for b in ("policy", "safety", "nsfw", "prohibited", "blocked", "vi phạm", "bị cấm", "copyright", "bản quyền")):
+        return False
+    return any(w in low for w in (
+        "video_qa_failed",
+        "failed quality checks",
+        "wrong length",
+        "frame size",
+        "không tạo được ảnh/video",
+        "temporary problem",
+        "replied with text only",
+        "did not create",
+        "timeout",
+        "timed out",
+        "try again",
+        "internal error",
+        "server error",
+        "502",
+        "503",
+        "504",
+    ))
+
+
 def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
-    """Khi job Aimu.site lỗi Timeout/upstream -> ưu tiên chạy lại trên SangTao.ai; nếu SangTao.ai hết hàng thì tự tạo lệnh mới trên chính Aimu.site (ưu tiên key Aimu khác, tối đa 2 lần tạo lại)."""
+    """Tự động chuyển tiếp/tạo lại khi job lỗi:
+    - Aimu.site lỗi Timeout/upstream -> ưu tiên SangTao.ai; hết hàng thì tạo lại trên Aimu.site (tối đa 2 lần).
+    - SangTao.ai lỗi QA/tạm thời (VD: VIDEO_QA_FAILED, không tạo được ảnh/video) -> tự động tạo lại ĐÚNG 1 LẦN trên key SangTao.ai khác.
+    """
     old_job_id = str(old_job_id or "").strip()
-    if not old_job_id or not is_aimu_key(old_used_key) or not is_aimu_failover_error(err_msg):
+    if not old_job_id:
+        return None
+    old_is_aimu = is_aimu_key(old_used_key)
+    if old_is_aimu and not is_aimu_failover_error(err_msg):
+        return None
+    if (not old_is_aimu) and not is_sangtao_retryable_error(err_msg):
         return None
     with MUSE_RETRY_LOCK:
         if old_job_id in MUSE_FAILOVER_DONE or old_job_id in MUSE_FAILOVER_IN_FLIGHT:
@@ -438,6 +471,45 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
 
         all_paid = db.get_active_grok_keys()
         all_free = db.get_active_muse_10s_keys()
+
+        # Nhánh 1: Job gốc trên SangTao.ai -> tự động tạo lại ĐÚNG 1 LẦN trên key SangTao.ai khác
+        if not old_is_aimu:
+            if cur_retries >= 1:
+                return None
+            paid_st = [k for k in all_paid if not is_aimu_key(k.get("api_key"))]
+            free_st = [k for k in all_free if not is_aimu_key(k.get("api_key"))]
+            pool_st = (free_st + paid_st) if dur <= 10 else paid_st
+            diff_st = [k for k in pool_st if (k.get("api_key") or "").strip() != (old_used_key or "").strip()]
+            same_st = [k for k in pool_st if (k.get("api_key") or "").strip() == (old_used_key or "").strip()]
+            for k in (diff_st + same_st):
+                k_status = k.get("status") or "active"
+                try:
+                    cli = SangTaoMuseClient(k["api_key"])
+                    bal, _locked = cli.get_balance_detail()
+                    if bal < min_credits:
+                        continue
+                    gen_res = cli.generate_muse_video(
+                        prompt=ctx["muse_prompt"],
+                        duration=dur,
+                        aspect_ratio=ctx["aspect_ratio"],
+                        reference_images=ctx["image_urls"] if ctx["image_urls"] else None,
+                    )
+                    new_job_id = str(gen_res.get("jobId") or gen_res.get("job_id") or "").strip()
+                    if not new_job_id or new_job_id == old_job_id:
+                        continue
+                    est_left = max(0.0, round(bal - min_credits, 1))
+                    db.mark_grok_key_status(k["id"], k_status, f"[SangTao.ai] Còn ~{format_muse_balance(est_left, 'credits')}")
+                    db.replace_muse_video_job(old_job_id, new_job_id, k["api_key"])
+                    with MUSE_RETRY_LOCK:
+                        MUSE_FAILOVER_DONE.add(old_job_id)
+                        MUSE_FAILOVER_DONE.add(new_job_id)
+                        MUSE_RETRY_CACHE.pop(old_job_id, None)
+                    print(f"[MUSE-RETRY-STAI] SangTao {old_job_id} ({str(err_msg)[:60]}) -> SangTao {new_job_id} (key #{k['id']}, retry 1/1, {dur}s)", flush=True)
+                    return new_job_id
+                except Exception as st_err:
+                    print(f"[MUSE-RETRY-STAI] SangTao key #{k['id']} failed: {str(st_err)[:160]}", flush=True)
+                    continue
+            return None
 
         paid_st = [k for k in all_paid if not is_aimu_key(k.get("api_key"))]
         free_st = [k for k in all_free if not is_aimu_key(k.get("api_key"))]
@@ -467,10 +539,10 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
                     MUSE_FAILOVER_DONE.add(old_job_id)
                     MUSE_FAILOVER_DONE.add(new_job_id)
                     MUSE_RETRY_CACHE.pop(old_job_id, None)
-                print(f"[MUSE-FAILOVER] Aimu {old_job_id} ({str(err_msg)[:60]}) -> SangTao {new_job_id} (key #{k['id']}, {dur}s)")
+                print(f"[MUSE-FAILOVER] Aimu {old_job_id} ({str(err_msg)[:60]}) -> SangTao {new_job_id} (key #{k['id']}, {dur}s)", flush=True)
                 return new_job_id
             except Exception as st_err:
-                print(f"[MUSE-FAILOVER] SangTao key #{k['id']} failed: {str(st_err)[:160]}")
+                print(f"[MUSE-FAILOVER] SangTao key #{k['id']} failed: {str(st_err)[:160]}", flush=True)
                 continue
 
         # 2) SangTao.ai hết hàng / lỗi -> TỰ ĐỘNG TẠO LỆNH MỚI TRÊN CHÍNH AIMU.SITE (tối đa MUSE_MAX_AIMU_RETRIES lần)
@@ -828,7 +900,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_json(200, {"success": True, "status": "success", "videoUrl": vurl})
                     return
                 if st in ("error", "failed", "canceled", "cancelled"):
-                    raw_err = str(st_res.get("error") or st_res.get("failureKind") or "")
+                    raw_err = f"{st_res.get('error') or ''} {st_res.get('failureKind') or ''}".strip()
                     if rec.get("status") == "processing":
                         new_jid = try_failover_aimu_job_to_sangtao(job_id, used_key, raw_err)
                         if new_jid:
@@ -873,7 +945,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                                 v["videoUrl"] = vurl
                                 v["status"] = "success"
                             elif st in ("error", "failed", "canceled", "cancelled"):
-                                raw_err = str(st_res.get("error") or st_res.get("failureKind") or "")
+                                raw_err = f"{st_res.get('error') or ''} {st_res.get('failureKind') or ''}".strip()
                                 new_jid = try_failover_aimu_job_to_sangtao(jid, ukey, raw_err)
                                 if new_jid:
                                     v["externalId"] = new_jid
@@ -1477,8 +1549,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         else:
                             db.mark_grok_key_status(k["id"], k_status, f"[{prov}] Còn {format_muse_balance(bal, unit)}")
 
-                        if is_aimu:
-                            save_muse_retry_ctx(job_id, muse_prompt, muse_duration, aspect_ratio, image_urls)
+                        save_muse_retry_ctx(job_id, muse_prompt, muse_duration, aspect_ratio, image_urls, retries=0)
 
                         db.add_muse_video(user["id"], job_id, f"[Muse {muse_duration}s] {prompt}", cost, k["api_key"])
                         self.send_json(200, {
