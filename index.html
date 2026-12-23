@@ -338,13 +338,9 @@
               </div>
             </div>
 
-            <div class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
-              <label class="block text-xs font-semibold text-blue-300 mb-2">2. Chọn Tỉ Lệ Khung Hình</label>
-              <div class="grid grid-cols-3 gap-2.5">
-                <button type="button" onclick="setMuseRatio('auto')" id="museRatioAuto" class="py-2 rounded-xl border border-blue-500 bg-blue-500/15 text-blue-300 text-xs font-semibold flex flex-col items-center justify-center transition">
-                  <span>Auto</span>
-                  <span id="museAutoSubLabel" class="text-[10px] text-gray-300">Theo ảnh gốc</span>
-                </button>
+            <div id="museRatioBox" class="p-3 rounded-xl bg-gray-900/60 border border-gray-800">
+              <label class="block text-xs font-semibold text-blue-300 mb-2">2. Chọn Tỉ Lệ Khung Hình <span class="text-amber-400 font-normal">(chọn 9:16 hoặc 16:9)</span></label>
+              <div class="grid grid-cols-2 gap-2.5">
                 <button type="button" onclick="setMuseRatio('9:16')" id="museRatio916" class="py-2 rounded-xl border border-gray-700 bg-gray-900 text-gray-400 text-xs font-semibold flex flex-col items-center justify-center hover:text-white transition">
                   <span>9:16</span>
                   <span class="text-[10px] text-gray-400">TikTok/Dọc</span>
@@ -860,8 +856,7 @@
 
     let museImageItems = []; // [{ id, previewUrl, url, uploading, error }]
     let museImageSeq = 1;
-    let museAspectRatio = 'auto';
-    let museDetectedRatio = '9:16';
+    let museAspectRatio = '';
     let museDuration = 10;
 
     // 2. Chuyển đổi tab chế độ
@@ -1050,8 +1045,8 @@
 
     function setMuseRatio(ratio) {
       museAspectRatio = ratio;
-      ['auto', '9:16', '16:9'].forEach(r => {
-        const id = r === 'auto' ? 'museRatioAuto' : (r === '9:16' ? 'museRatio916' : 'museRatio169');
+      ['9:16', '16:9'].forEach(r => {
+        const id = r === '9:16' ? 'museRatio916' : 'museRatio169';
         const el = document.getElementById(id);
         if (!el) return;
         if (r === ratio) {
@@ -1061,25 +1056,6 @@
         }
       });
     }
-
-    function detectClosestMuseRatio(w, h) {
-      if (!w || !h) return '9:16';
-      const r = w / h;
-      const candidates = [
-        ['9:16', 9 / 16],
-        ['3:4', 3 / 4],
-        ['1:1', 1.0],
-        ['4:3', 4 / 3],
-        ['16:9', 16 / 9],
-        ['21:9', 21 / 9]
-      ];
-      let best = '9:16';
-      let minDiff = Infinity;
-      for (const [label, val] of candidates) {
-        const d = Math.abs(r - val);
-        if (d < minDiff) { minDiff = d; best = label; }
-      }
-      return best;
     }
 
     function renderMuseImageGrid() {
@@ -1093,9 +1069,6 @@
         placeholder.classList.remove('hidden');
         previewBox.classList.add('hidden');
         grid.innerHTML = '';
-        museDetectedRatio = '9:16';
-        const sub = document.getElementById('museAutoSubLabel');
-        if (sub) sub.textContent = 'Theo ảnh gốc';
         return;
       }
 
@@ -1110,7 +1083,7 @@
           statusText.textContent = `⏳ Đang tải ${uploadingCnt} ảnh... (${readyCnt}/${museImageItems.length} xong)`;
         } else {
           statusText.className = 'text-xs text-emerald-400 font-medium';
-          statusText.textContent = `✓ Đã nạp ${readyCnt}/${museImageItems.length} ảnh (Auto: ${museDetectedRatio})`;
+          statusText.textContent = `✓ Đã nạp ${readyCnt}/${museImageItems.length} ảnh`;
         }
       }
 
@@ -1148,15 +1121,6 @@
         return item;
       });
 
-      // Tự nhận diện tỉ lệ Auto từ ảnh đầu tiên (#1)
-      if (museImageItems.length > 0 && newItems.includes(museImageItems[0])) {
-        const probe = new Image();
-        probe.onload = () => {
-          museDetectedRatio = detectClosestMuseRatio(probe.naturalWidth, probe.naturalHeight);
-          const sub = document.getElementById('museAutoSubLabel');
-          if (sub) sub.textContent = 'Tự chọn: ' + museDetectedRatio;
-          renderMuseImageGrid();
-        };
         probe.src = museImageItems[0].previewUrl;
       }
 
@@ -1495,9 +1459,13 @@
           return;
         }
         if (!prompt) prompt = "Chuyển động tự nhiên, mượt mà, điện ảnh sắc nét";
-        const effectiveRatio = museAspectRatio === 'auto'
-          ? (museUrls.length > 0 ? museDetectedRatio : '9:16')
-          : museAspectRatio;
+        if (museAspectRatio !== '9:16' && museAspectRatio !== '16:9') {
+          alert('Vui lòng chọn tỉ lệ khung hình (9:16 hoặc 16:9) trước khi tạo video!');
+          const ratioBox = document.getElementById('museRatioBox');
+          if (ratioBox) ratioBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        const effectiveRatio = museAspectRatio;
         const token = localStorage.getItem('xenoecom_auth_token');
         setUIGenerating(true);
         try {
