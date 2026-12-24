@@ -429,6 +429,28 @@ def finalize_muse_failure(job_id, fallback_user_id=None, fallback_cost=0):
         return False
 
 
+def is_video_url_dead(vurl):
+    """Chỉ trả True khi file MP4 trên media.aimu.site chắc chắn bị mất (HTTP 404/410 xác nhận 2 lần)."""
+    u = str(vurl or "").strip()
+    if not u or "aimu.site" not in u.lower():
+        return False
+    for attempt in range(2):
+        try:
+            rq = urllib.request.Request(u, headers={"User-Agent": GROK_TV_UA, "Range": "bytes=0-15"})
+            with urllib.request.urlopen(rq, timeout=8) as resp:
+                return False
+        except urllib.error.HTTPError as he:
+            if he.code in (404, 410):
+                if attempt == 0:
+                    time.sleep(0.8)
+                    continue
+                return True
+            return False
+        except Exception:
+            return False
+    return False
+
+
 def is_aimu_failover_error(err_msg):
     low = str(err_msg or "").lower()
     if any(b in low for b in ("policy", "safety", "nsfw", "prohibited", "blocked", "vi phạm", "bị cấm", "copyright", "bản quyền")):
@@ -436,6 +458,7 @@ def is_aimu_failover_error(err_msg):
     return any(w in low for w in (
         "media subscribe timed out",
         "subscribe timed out",
+        "media_404_not_found",
         "timed out",
         "timeout",
         "wss error",
@@ -446,6 +469,7 @@ def is_aimu_failover_error(err_msg):
         "bad gateway",
         "internal error",
         "server error",
+        "404",
         "502",
         "503",
         "504",
@@ -647,6 +671,12 @@ def muse_retry_watchdog_loop():
                     st = str(st_res.get("status") or "processing").lower()
                     vurl = str(st_res.get("resultUrl") or "").strip()
                     if st == "complete" and vurl:
+                        if is_video_url_dead(vurl):
+                            print(f"[MUSE-WATCHDOG] Dead 404 media for {jid}: {vurl[:80]} -> retry/failover", flush=True)
+                            new_jid = try_failover_aimu_job_to_sangtao(jid, ukey, "media_404_not_found")
+                            if not new_jid:
+                                finalize_muse_failure(jid, rec.get("user_id"), rec.get("cost"))
+                            continue
                         db.update_grok_video_url(jid, vurl)
                         with MUSE_RETRY_LOCK:
                             MUSE_RETRY_CACHE.pop(jid, None)
@@ -965,6 +995,15 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 st = str(st_res.get("status") or "processing").lower()
                 vurl = str(st_res.get("resultUrl") or "").strip()
                 if st == "complete" and vurl:
+                    if is_video_url_dead(vurl):
+                        print(f"[MUSE-JOB] Dead 404 media for {job_id}: {vurl[:80]} -> retry/failover", flush=True)
+                        new_jid = try_failover_aimu_job_to_sangtao(job_id, used_key, "media_404_not_found")
+                        if new_jid:
+                            self.send_json(200, {"success": True, "status": "processing", "newJobId": new_jid})
+                            return
+                        finalize_muse_failure(job_id, rec.get("user_id"), rec.get("cost"))
+                        self.send_json(200, {"success": True, "status": "failed", "error": "Tạo video không thành công (Đã hoàn tiền)"})
+                        return
                     db.update_grok_video_url(job_id, vurl)
                     self.send_json(200, {"success": True, "status": "success", "videoUrl": vurl})
                     return
@@ -1008,9 +1047,19 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             st = str(st_res.get("status") or "").lower()
                             vurl = str(st_res.get("resultUrl") or "").strip()
                             if st == "complete" and vurl:
-                                db.update_grok_video_url(jid, vurl)
-                                v["videoUrl"] = vurl
-                                v["status"] = "success"
+                                if is_video_url_dead(vurl):
+                                    print(f"[MUSE-LIST] Dead 404 media for {jid}: {vurl[:80]} -> retry/failover", flush=True)
+                                    new_jid = try_failover_aimu_job_to_sangtao(jid, ukey, "media_404_not_found")
+                                    if new_jid:
+                                        v["externalId"] = new_jid
+                                        v["status"] = "processing"
+                                    else:
+                                        finalize_muse_failure(jid, user["id"], v.get("cost"))
+                                        v["status"] = "failed"
+                                else:
+                                    db.update_grok_video_url(jid, vurl)
+                                    v["videoUrl"] = vurl
+                                    v["status"] = "success"
                             elif st in ("error", "failed", "canceled", "cancelled"):
                                 raw_err = f"{st_res.get('error') or ''} {st_res.get('failureKind') or ''}".strip()
                                 new_jid = try_failover_aimu_job_to_sangtao(jid, ukey, raw_err)
