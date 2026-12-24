@@ -56,7 +56,8 @@ KLING_OBJECT_KEY_MAP = {}   # {objectKey: api_key}
 KLING_JOB_KEY_MAP = {}      # {str(job_id): api_key}
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Theanh2025@")
 
-# Cấu hình Muse Video (Chạy song song SangTao.ai API v2 + Aimu.site API v1)
+# Cấu hình Muse Video (Chạy song song LinhStudio api.ngoctugroup.com + SangTao.ai API v2 + Aimu.site API v1)
+NGOCTU_API_BASE = "https://api.ngoctugroup.com"
 SANGTAO_API_BASE = "https://api.sangtao.ai/v2"
 AIMU_API_BASE = "https://api.aimu.site/v1"
 MUSE_MIN_DURATION = 6
@@ -369,16 +370,135 @@ class AimuMuseClient:
         return {"status": norm_st, "resultUrl": vurl, "error": str(err_msg or "")}
 
 
+class NgoctuMuseClient:
+    """Client đồng bộ gọi Linh Studio AI (https://api.ngoctugroup.com) — Muse Video 2 (20đ/giây, 5 concurrent)."""
+
+    def __init__(self, api_key):
+        self.api_key = (api_key or "").strip()
+        self.balance_unit = "đ"
+
+    def _headers(self, json_body=False, idem_key=None):
+        h = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Accept": "application/json",
+            "User-Agent": GROK_TV_UA,
+        }
+        if json_body:
+            h["Content-Type"] = "application/json"
+        if idem_key:
+            h["Idempotency-Key"] = str(idem_key)
+        return h
+
+    def _request(self, method, path, payload=None, timeout=40, idem_key=None):
+        url = f"{NGOCTU_API_BASE}{path}"
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers=self._headers(json_body=(payload is not None), idem_key=idem_key),
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status = resp.status
+                text = resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            status = e.code
+            text = e.read().decode("utf-8", errors="replace")
+        except Exception as e:
+            raise RuntimeError(f"Lỗi kết nối LinhStudio: {e}")
+
+        try:
+            data = json.loads(text)
+        except Exception:
+            raise RuntimeError(f"LinhStudio HTTP {status}: {text[:240]}")
+
+        if status >= 400:
+            err_msg = ""
+            if isinstance(data, dict):
+                ev = data.get("error") or data.get("detail") or data.get("message")
+                err_msg = ev.get("message") if isinstance(ev, dict) else str(ev or "")
+            raise RuntimeError(f"LinhStudio HTTP {status}: {err_msg or text[:240]}")
+        return data
+
+    def get_balance_detail(self):
+        d = self._request("GET", "/v1/me", timeout=20)
+        if not isinstance(d, dict):
+            raise RuntimeError("LinhStudio /v1/me không hợp lệ")
+        avail = float(d.get("available_vnd") if d.get("available_vnd") is not None else (d.get("balance_vnd") or 0))
+        held = float(d.get("held_vnd") or 0)
+        return avail, held
+
+    def get_balance(self):
+        avail, _ = self.get_balance_detail()
+        return avail
+
+    def upload_reference_image(self, filename, mime_type, file_bytes):
+        # LinhStudio hỗ trợ data URL trực tiếp trong JSON -> không cần presign riêng; để upload-image ưu tiên SangTao/public host trước
+        raise RuntimeError("LinhStudio không hỗ trợ presign upload")
+
+    def generate_muse_video(self, prompt, duration=10, aspect_ratio="9:16", reference_images=None):
+        dur = max(4, min(30, int(duration)))
+        payload = {
+            "model": "muse-video-2.0",
+            "prompt": prompt,
+            "duration": dur,
+            "resolution": "720p",
+        }
+        if aspect_ratio and str(aspect_ratio).lower() != "auto":
+            payload["aspect_ratio"] = str(aspect_ratio)
+        if reference_images:
+            payload["images"] = list(reference_images)[:10]
+        raw = self._request("POST", "/v1/videos", payload, timeout=60, idem_key=uuid.uuid4().hex)
+        tid = str(raw.get("id") or raw.get("task_id") or "").strip() if isinstance(raw, dict) else ""
+        return {"jobId": tid, "raw": raw}
+
+    def get_video_job(self, job_id):
+        raw = self._request("GET", f"/v1/videos/{urllib.parse.quote(str(job_id), safe='')}", timeout=30)
+        raw_st = str((raw or {}).get("status") or "").lower()
+        if raw_st in ("completed", "complete", "succeeded", "success", "done"):
+            norm_st = "complete"
+        elif raw_st in ("failed", "error", "canceled", "cancelled"):
+            norm_st = "failed"
+        else:
+            norm_st = "processing"
+        vurl = ""
+        if isinstance(raw, dict):
+            res_obj = raw.get("result") if isinstance(raw.get("result"), dict) else {}
+            vid_obj = raw.get("video") if isinstance(raw.get("video"), dict) else {}
+            for cand in (res_obj.get("url"), vid_obj.get("url"), raw.get("url")):
+                if isinstance(cand, str) and cand.startswith(("http://", "https://")):
+                    vurl = cand.strip()
+                    break
+        err_msg = ""
+        if isinstance(raw, dict) and raw.get("error"):
+            ev = raw.get("error")
+            err_msg = ev.get("message") if isinstance(ev, dict) else str(ev)
+        return {"status": norm_st, "resultUrl": vurl, "error": str(err_msg or "")}
+
+
 def is_aimu_key(api_key):
     return (api_key or "").strip().startswith("sk-rs-")
 
 
+def is_ngoctu_key(api_key):
+    return (api_key or "").strip().startswith("mk_")
+
+
 def get_muse_client(api_key):
-    return AimuMuseClient(api_key) if is_aimu_key(api_key) else SangTaoMuseClient(api_key)
+    if is_ngoctu_key(api_key):
+        return NgoctuMuseClient(api_key)
+    if is_aimu_key(api_key):
+        return AimuMuseClient(api_key)
+    return SangTaoMuseClient(api_key)
 
 
 def get_muse_provider_name(api_key):
-    return "Aimu.site" if is_aimu_key(api_key) else "SangTao.ai"
+    if is_ngoctu_key(api_key):
+        return "LinhStudio"
+    if is_aimu_key(api_key):
+        return "Aimu.site"
+    return "SangTao.ai"
 
 
 def format_muse_balance(val, unit="credits"):
@@ -553,18 +673,53 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
         all_paid = db.get_active_grok_keys()
         all_free = db.get_active_muse_10s_keys()
 
-        paid_st = [k for k in all_paid if not is_aimu_key(k.get("api_key"))]
-        free_st = [k for k in all_free if not is_aimu_key(k.get("api_key"))]
+        paid_st = [k for k in all_paid if (not is_aimu_key(k.get("api_key"))) and (not is_ngoctu_key(k.get("api_key")))]
+        free_st = [k for k in all_free if (not is_aimu_key(k.get("api_key"))) and (not is_ngoctu_key(k.get("api_key")))]
         st_pool = (free_st + paid_st) if dur <= 10 else paid_st
         paid_ai = [k for k in all_paid if is_aimu_key(k.get("api_key"))]
         free_ai = [k for k in all_free if is_aimu_key(k.get("api_key"))]
         aimu_pool = (free_ai + paid_ai) if dur <= 10 else paid_ai
+        paid_nt = [k for k in all_paid if is_ngoctu_key(k.get("api_key"))]
+        free_nt = [k for k in all_free if is_ngoctu_key(k.get("api_key"))]
+        nt_pool = (free_nt + paid_nt) if dur <= 10 else paid_nt
+        old_is_ngoctu = is_ngoctu_key(old_used_key)
 
         def _order_diff_first(pool):
             old_k = (old_used_key or "").strip()
             diff_k = [k for k in pool if (k.get("api_key") or "").strip() != old_k]
             same_k = [k for k in pool if (k.get("api_key") or "").strip() == old_k]
             return diff_k + same_k
+
+        def _try_ngoctu(cands, label):
+            for k in cands:
+                k_status = k.get("status") or "active"
+                try:
+                    cli = NgoctuMuseClient(k["api_key"])
+                    bal, _locked = cli.get_balance_detail()
+                    min_vnd = dur * 20
+                    if bal < min_vnd:
+                        continue
+                    gen_res = cli.generate_muse_video(
+                        prompt=ctx["muse_prompt"],
+                        duration=dur,
+                        aspect_ratio=ctx["aspect_ratio"],
+                        reference_images=ctx["image_urls"] if ctx["image_urls"] else None,
+                    )
+                    new_job_id = str(gen_res.get("jobId") or gen_res.get("job_id") or "").strip()
+                    if not new_job_id or new_job_id == old_job_id:
+                        continue
+                    db.mark_grok_key_status(k["id"], k_status, f"[LinhStudio] Còn ~{format_muse_balance(max(0, bal - min_vnd), 'đ')}")
+                    db.replace_muse_video_job(old_job_id, new_job_id, k["api_key"])
+                    save_muse_retry_ctx(new_job_id, ctx["muse_prompt"], dur, ctx["aspect_ratio"], ctx["image_urls"], retries=cur_retries + 1, used_key=k["api_key"])
+                    with MUSE_RETRY_LOCK:
+                        MUSE_FAILOVER_DONE.add(old_job_id)
+                        MUSE_RETRY_CACHE.pop(old_job_id, None)
+                    print(f"[{label}] {old_job_id} ({str(err_msg)[:60]}) -> LinhStudio {new_job_id} (key #{k['id']}, retry {cur_retries + 1}/{MUSE_MAX_TOTAL_RETRIES}, {dur}s)", flush=True)
+                    return new_job_id
+                except Exception as nt_err:
+                    print(f"[{label}] LinhStudio key #{k['id']} failed: {str(nt_err)[:160]}", flush=True)
+                    continue
+            return None
 
         def _try_sangtao(cands, label):
             for k in cands:
@@ -629,8 +784,26 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
                     continue
             return None
 
-        # Nhánh 1: Job gốc trên SangTao.ai -> lần 1 ưu tiên key SangTao.ai khác; lần 2 (hoặc hết SangTao) chuyển sang Aimu.site!
+        # Nhánh 0: Job gốc trên LinhStudio -> ưu tiên SangTao.ai -> LinhStudio key khác -> Aimu.site
+        if old_is_ngoctu:
+            if st_pool:
+                nid = _try_sangtao(_order_diff_first(st_pool), "MUSE-NT-TO-STAI")
+                if nid:
+                    return nid
+            if nt_pool:
+                nid = _try_ngoctu(_order_diff_first(nt_pool), "MUSE-RETRY-NT")
+                if nid:
+                    return nid
+            if aimu_pool:
+                return _try_aimu(_order_diff_first(aimu_pool), "MUSE-NT-TO-AIMU")
+            return None
+
+        # Nhánh 1: Job gốc trên SangTao.ai -> lần 1 ưu tiên LinhStudio (20đ/s, ổn định) -> key SangTao khác -> Aimu.site
         if not old_is_aimu:
+            if nt_pool:
+                nid = _try_ngoctu(_order_diff_first(nt_pool), "MUSE-STAI-TO-NT")
+                if nid:
+                    return nid
             if cur_retries == 0 and st_pool:
                 nid = _try_sangtao(_order_diff_first(st_pool), "MUSE-RETRY-STAI")
                 if nid:
@@ -643,7 +816,11 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
                 return _try_sangtao(_order_diff_first(st_pool), "MUSE-RETRY-STAI-2")
             return None
 
-        # Nhánh 2: Job gốc trên Aimu.site -> ưu tiên SangTao.ai trước; hết hàng/lỗi thì tạo lại trên key Aimu.site khác!
+        # Nhánh 2: Job gốc trên Aimu.site (kể cả lỗi 404 mất file) -> ưu tiên LinhStudio -> SangTao.ai -> Aimu key khác
+        if nt_pool:
+            nid = _try_ngoctu(nt_pool, "MUSE-AIMU-TO-NT")
+            if nid:
+                return nid
         if st_pool:
             nid = _try_sangtao(st_pool, "MUSE-FAILOVER")
             if nid:
@@ -723,8 +900,8 @@ def sanitize_customer_error(msg, fallback="Hệ thống AI đang bận hoặc b�
         return fallback
     low = s.lower()
     leak_words = (
-        "aimu", "sangtao", "klinggiare", "cinai",
-        "stai_", "sk-rs-", "kling_sk_", "api_key", "api key",
+        "aimu", "sangtao", "klinggiare", "cinai", "ngoctugroup", "linhstudio", "linh studio",
+        "stai_", "sk-rs-", "kling_sk_", "mk_", "api_key", "api key",
         "key kế tiếp", "tạm ngưng", "kho api", "hết key", "mã tác vụ từ",
         "credit", "availablecredit", "token", "quota", "estimate_cost",
         "http 4", "http 5", "https://", "http://", "/v1/", "/v2/", "retry-after",
@@ -1555,8 +1732,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     part_ct = ct_match.group(1).strip() if ct_match else "image/jpeg"
 
                     raw_cands = db.get_active_muse_10s_keys() + db.get_active_grok_keys()
-                    # Ưu tiên presign qua SangTao.ai trước (đã xác nhận hoạt động), rồi mới tới Aimu.site, cuối cùng host dự phòng
-                    candidates = sorted(raw_cands, key=lambda r: 1 if is_aimu_key(r.get("api_key")) else 0)
+                    # Ưu tiên presign qua SangTao.ai trước (đã xác nhận hoạt động), rồi mới tới LinhStudio/Aimu.site, cuối cùng host dự phòng
+                    candidates = sorted(raw_cands, key=lambda r: 1 if (is_aimu_key(r.get("api_key")) or is_ngoctu_key(r.get("api_key"))) else 0)
                     for k in candidates:
                         try:
                             cli = get_muse_client(k["api_key"])
@@ -1639,19 +1816,20 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 def _order_pool(pool_keys, rr_idx):
                     if not pool_keys:
                         return []
+                    nt_list = [x for x in pool_keys if is_ngoctu_key(x.get("api_key"))]
                     aimu_list = [x for x in pool_keys if is_aimu_key(x.get("api_key"))]
-                    st_list = [x for x in pool_keys if not is_aimu_key(x.get("api_key"))]
+                    st_list = [x for x in pool_keys if (not is_aimu_key(x.get("api_key"))) and (not is_ngoctu_key(x.get("api_key")))]
+                    if nt_list:
+                        ni = rr_idx % len(nt_list)
+                        nt_list = nt_list[ni:] + nt_list[:ni]
                     if aimu_list:
                         ai = rr_idx % len(aimu_list)
                         aimu_list = aimu_list[ai:] + aimu_list[:ai]
                     if st_list:
                         si = rr_idx % len(st_list)
                         st_list = st_list[si:] + st_list[:si]
-                    if aimu_is_down and st_list:
-                        # Aimu đang lỗi tạm -> chạy thẳng SangTao.ai (0s chờ), vẫn giữ Aimu cuối làm dự phòng chót
-                        return st_list + aimu_list
-                    # Bình thường -> ưu tiên Aimu.site trước, lỗi tự động chuyển ngay sang SangTao.ai
-                    return aimu_list + st_list
+                    # Ưu tiên LinhStudio (20đ/s, 5 luồng, ổn định) -> SangTao.ai -> Aimu.site (dự phòng cuối vì hay mất file 404)
+                    return nt_list + st_list + aimu_list
 
                 with GROK_RR_LOCK:
                     idx10 = MUSE_10S_RR_INDEX
@@ -1705,8 +1883,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         cli = get_muse_client(k["api_key"])
                         bal, locked = cli.get_balance_detail()
                         unit = getattr(cli, "balance_unit", "credits")
-                        min_need = 1000.0 if unit == "tokens" else (1.0 if unit in ("đ", "quota") else min_credits)
-                        min_key_keep = 1000.0 if unit == "tokens" else (1.0 if unit in ("đ", "quota") else MUSE_MIN_KEY_CREDITS)
+                        min_need = 1000.0 if unit == "tokens" else ((muse_duration * 20) if unit == "đ" else (1.0 if unit == "quota" else min_credits))
+                        min_key_keep = 1000.0 if unit == "tokens" else (120.0 if unit == "đ" else (1.0 if unit == "quota" else MUSE_MIN_KEY_CREDITS))
                         if bal < min_need:
                             bal_fmt = format_muse_balance(bal, unit)
                             if (bal + locked) < min_key_keep:
