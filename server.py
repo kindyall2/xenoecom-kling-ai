@@ -40,6 +40,20 @@ GIFT_LOCK = threading.Lock()
 PORT = int(os.environ.get("PORT", 8080))
 API_BASE = "https://klinggiare.com"
 API_KEY = os.environ.get("KLING_API_KEY", "kling_sk_6bV7-Nvtk9GruKUDL-uMl0OfUXQEldZt_3lQF0MyLhE")
+KLING_BACKUP_KEYS = [
+    k.strip() for k in os.environ.get(
+        "KLING_BACKUP_KEYS",
+        "kling_sk_K-6o9XWoTiZA27-SFgA1dEeaG1tB0PqduQU1tu380Go"
+    ).split(",") if k.strip()
+]
+KLING_ALL_KEYS = []
+for _kk in [API_KEY] + KLING_BACKUP_KEYS:
+    if _kk and _kk not in KLING_ALL_KEYS:
+        KLING_ALL_KEYS.append(_kk)
+KLING_KEY_LOCK = threading.Lock()
+KLING_WALLET_CACHE = {}     # {key: (balance_int, ts)}
+KLING_OBJECT_KEY_MAP = {}   # {objectKey: api_key}
+KLING_JOB_KEY_MAP = {}      # {str(job_id): api_key}
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Theanh2025@")
 
 # Cấu hình Muse Video (Chạy song song SangTao.ai API v2 + Aimu.site API v1)
@@ -811,6 +825,83 @@ ADMIN_TOKENS = set([ADMIN_STATIC_TOKEN])
 def hash_password(password):
     return hashlib.sha256(("xenoecom_salt_" + password).encode("utf-8")).hexdigest()
 
+def get_kling_wallet_balance(key, force=False):
+    now = time.time()
+    with KLING_KEY_LOCK:
+        cached = KLING_WALLET_CACHE.get(key)
+        if not force and cached and (now - cached[1]) < 25:
+            return cached[0]
+    try:
+        rq = urllib.request.Request(
+            f"{API_BASE}/api/v1/ext/wallet",
+            headers={"Authorization": f"Bearer {key}", "User-Agent": "Mozilla/5.0"}
+        )
+        with urllib.request.urlopen(rq, timeout=5) as res:
+            bal = int(json.loads(res.read().decode("utf-8")).get("balance") or 0)
+        with KLING_KEY_LOCK:
+            KLING_WALLET_CACHE[key] = (bal, now)
+        return bal
+    except Exception:
+        with KLING_KEY_LOCK:
+            return KLING_WALLET_CACHE.get(key, (0, 0))[0]
+
+
+def get_active_kling_key(min_balance=300):
+    """Ưu tiên dùng key đầu (tiêu hết số dư cũ), tự động chuyển sang key kế tiếp khi hết tiền."""
+    for key in KLING_ALL_KEYS:
+        if get_kling_wallet_balance(key) >= min_balance:
+            return key
+    return KLING_ALL_KEYS[-1] if KLING_ALL_KEYS else API_KEY
+
+
+def remember_kling_object_key(obj_key, api_key):
+    if not obj_key or not api_key:
+        return
+    with KLING_KEY_LOCK:
+        if len(KLING_OBJECT_KEY_MAP) > 4000:
+            KLING_OBJECT_KEY_MAP.clear()
+        KLING_OBJECT_KEY_MAP[str(obj_key)] = api_key
+
+
+def remember_kling_job_key(job_id, api_key):
+    if not job_id or not api_key:
+        return
+    with KLING_KEY_LOCK:
+        if len(KLING_JOB_KEY_MAP) > 4000:
+            KLING_JOB_KEY_MAP.clear()
+        KLING_JOB_KEY_MAP[str(job_id)] = api_key
+
+
+def kling_fetch_job_json(job_id, timeout=8):
+    """Lấy trạng thái job Kling từ đúng tài khoản đã tạo job (tự thử cả key cũ & mới)."""
+    jid = str(job_id)
+    with KLING_KEY_LOCK:
+        preferred = KLING_JOB_KEY_MAP.get(jid)
+    ordered = ([preferred] if preferred else []) + [k for k in KLING_ALL_KEYS if k != preferred]
+    last_err = None
+    for key in ordered:
+        try:
+            rq = urllib.request.Request(
+                f"{API_BASE}/api/v1/ext/jobs/{jid}",
+                headers={"Authorization": f"Bearer {key}", "User-Agent": "Mozilla/5.0"}
+            )
+            with urllib.request.urlopen(rq, timeout=timeout) as res:
+                data = json.loads(res.read().decode("utf-8"))
+                remember_kling_job_key(jid, key)
+                return data, key
+        except urllib.error.HTTPError as he:
+            last_err = he
+            if he.code in (401, 403, 404):
+                continue
+            raise
+        except Exception as ex:
+            last_err = ex
+            continue
+    if last_err:
+        raise last_err
+    raise RuntimeError("Không lấy được trạng thái job Kling")
+
+
 def get_customer_price(model, duration_seconds, is_motion):
     if is_motion:
         return 600
@@ -879,16 +970,11 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 total_users, total_user_balance, total_videos = db.get_admin_stats()
 
-                # Lấy số dư ví Klinggiare gốc
+                # Lấy tổng số dư ví Klinggiare gốc (cộng dồn tất cả các key đang cấu hình)
                 kling_balance = 0
                 try:
-                    req = urllib.request.Request(
-                        f"{API_BASE}/api/v1/ext/wallet",
-                        headers={"Authorization": f"Bearer {API_KEY}", "User-Agent": "Mozilla/5.0"}
-                    )
-                    with urllib.request.urlopen(req, timeout=5) as res:
-                        w_data = json.loads(res.read().decode("utf-8"))
-                        kling_balance = w_data.get("balance", 0)
+                    for _kk in KLING_ALL_KEYS:
+                        kling_balance += get_kling_wallet_balance(_kk, force=True)
                 except Exception as e:
                     print("Error fetching Kling wallet:", e)
 
@@ -1075,19 +1161,14 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         checked += 1
                         jid = v["jobId"]
                         try:
-                            jreq = urllib.request.Request(
-                                f"{API_BASE}/api/v1/ext/jobs/{jid}",
-                                headers={"Authorization": f"Bearer {API_KEY}", "User-Agent": "Mozilla/5.0"}
-                            )
-                            with urllib.request.urlopen(jreq, timeout=6) as jres:
-                                jdata = json.loads(jres.read().decode("utf-8"))
+                            jdata, jkey = kling_fetch_job_json(jid, timeout=6)
                             jst = jdata.get("status")
                             if jst == "success":
                                 vurl = None
                                 try:
                                     vreq = urllib.request.Request(
                                         f"{API_BASE}/api/v1/ext/jobs/{jid}/video-url",
-                                        headers={"Authorization": f"Bearer {API_KEY}", "User-Agent": "Mozilla/5.0"}
+                                        headers={"Authorization": f"Bearer {jkey}", "User-Agent": "Mozilla/5.0"}
                                     )
                                     with urllib.request.urlopen(vreq, timeout=6) as vres:
                                         vurl = json.loads(vres.read().decode("utf-8")).get("url")
@@ -1147,40 +1228,32 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
         if path.startswith("/api/job/"):
             job_id = path.replace("/api/job/", "").strip()
             try:
-                req = urllib.request.Request(
-                    f"{API_BASE}/api/v1/ext/jobs/{job_id}",
-                    headers={
-                        "Authorization": f"Bearer {API_KEY}",
-                        "User-Agent": "Mozilla/5.0"
-                    }
-                )
-                with urllib.request.urlopen(req, timeout=10) as res:
-                    job_data = json.loads(res.read().decode("utf-8"))
-                    video_url = None
-                    if job_data.get("status") == "success":
-                        try:
-                            v_req = urllib.request.Request(
-                                f"{API_BASE}/api/v1/ext/jobs/{job_id}/video-url",
-                                headers={
-                                    "Authorization": f"Bearer {API_KEY}",
-                                    "User-Agent": "Mozilla/5.0"
-                                }
-                            )
-                            with urllib.request.urlopen(v_req, timeout=10) as v_res:
-                                v_data = json.loads(v_res.read().decode("utf-8"))
-                                video_url = v_data.get("url")
-                        except Exception:
-                            video_url = job_data.get("providerVideoUrl") or job_data.get("providerCdnUrl")
+                job_data, jkey = kling_fetch_job_json(job_id, timeout=10)
+                video_url = None
+                if job_data.get("status") == "success":
+                    try:
+                        v_req = urllib.request.Request(
+                            f"{API_BASE}/api/v1/ext/jobs/{job_id}/video-url",
+                            headers={
+                                "Authorization": f"Bearer {jkey}",
+                                "User-Agent": "Mozilla/5.0"
+                            }
+                        )
+                        with urllib.request.urlopen(v_req, timeout=10) as v_res:
+                            v_data = json.loads(v_res.read().decode("utf-8"))
+                            video_url = v_data.get("url")
+                    except Exception:
+                        video_url = job_data.get("providerVideoUrl") or job_data.get("providerCdnUrl")
 
-                        # Cập nhật link video vào database nếu có
-                        if video_url:
-                            db.update_video_url(job_id, video_url)
+                    # Cập nhật link video vào database nếu có
+                    if video_url:
+                        db.update_video_url(job_id, video_url)
 
-                    self.send_json(200, {
-                        "success": True, 
-                        "job": job_data,
-                        "videoUrl": video_url
-                    })
+                self.send_json(200, {
+                    "success": True,
+                    "job": job_data,
+                    "videoUrl": video_url
+                })
             except urllib.error.HTTPError as e:
                 raw_err = e.read().decode("utf-8", errors="replace")
                 print(f"[KLING] HTTP {e.code}: {raw_err[:300]}")
@@ -1923,12 +1996,27 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
                 idempotency_key = str(uuid.uuid4())
 
+                # Chọn đúng key Kling đã upload ảnh/video (hoặc key còn tiền nếu tạo text-to-video)
+                kling_req_key = None
+                _ref_objs = list(req_data.get("imageKeys") or [])
+                if req_data.get("endFrameKey"):
+                    _ref_objs.append(req_data.get("endFrameKey"))
+                if req_data.get("motionVideoObjectKey"):
+                    _ref_objs.append(req_data.get("motionVideoObjectKey"))
+                with KLING_KEY_LOCK:
+                    for _ok in _ref_objs:
+                        if str(_ok) in KLING_OBJECT_KEY_MAP:
+                            kling_req_key = KLING_OBJECT_KEY_MAP[str(_ok)]
+                            break
+                if not kling_req_key:
+                    kling_req_key = get_active_kling_key(min_balance=max(300, cost // 2))
+
                 # Gọi API Klinggiare
                 req = urllib.request.Request(
                     f"{API_BASE}/api/v1/ext/batches",
                     data=json.dumps(batch_payload).encode("utf-8"),
                     headers={
-                        "Authorization": f"Bearer {API_KEY}",
+                        "Authorization": f"Bearer {kling_req_key}",
                         "Content-Type": "application/json",
                         "Idempotency-Key": idempotency_key,
                         "User-Agent": "Mozilla/5.0"
@@ -1940,6 +2028,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         batch_data = json.loads(res.read().decode("utf-8"))
                         jobs = batch_data.get("jobs", [])
                         job_id = jobs[0].get("id") if jobs else None
+                        if job_id:
+                            remember_kling_job_key(job_id, kling_req_key)
                         
                         # Lưu lịch sử tạo video vào DB đám mây
                         db.add_user_video(user["id"], job_id, batch_payload["prompt"], cost, "processing")
@@ -2000,14 +2090,16 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                         "sizeBytes": size_bytes
                     }]
                 }
+                kling_up_key = get_active_kling_key(min_balance=300)
                 req1 = urllib.request.Request(
                     f"{API_BASE}/api/v1/ext/batches/uploads/init",
                     data=json.dumps(init_payload).encode("utf-8"),
-                    headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                    headers={"Authorization": f"Bearer {kling_up_key}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
                 )
                 with urllib.request.urlopen(req1, timeout=30) as res1:
                     init_data = json.loads(res1.read().decode("utf-8"))
                     item = init_data["items"][0]
+                    remember_kling_object_key(item.get("objectKey"), kling_up_key)
                 self.send_json(200, {"success": True, "item": item})
             except urllib.error.HTTPError as e:
                 err_text = e.read().decode("utf-8", errors="ignore")
@@ -2025,13 +2117,27 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 if not object_key:
                     raise ValueError("Thiếu objectKey")
                 comp_payload = {"items": [{"objectKey": object_key}]}
-                req3 = urllib.request.Request(
-                    f"{API_BASE}/api/v1/ext/batches/uploads/complete",
-                    data=json.dumps(comp_payload).encode("utf-8"),
-                    headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
-                )
-                with urllib.request.urlopen(req3, timeout=30) as res3:
-                    upload_res = json.loads(res3.read().decode("utf-8"))
+                with KLING_KEY_LOCK:
+                    _pref = KLING_OBJECT_KEY_MAP.get(object_key)
+                _ordered = ([_pref] if _pref else []) + [k for k in KLING_ALL_KEYS if k != _pref]
+                upload_res = None
+                _last_he = None
+                for _ck in _ordered:
+                    try:
+                        req3 = urllib.request.Request(
+                            f"{API_BASE}/api/v1/ext/batches/uploads/complete",
+                            data=json.dumps(comp_payload).encode("utf-8"),
+                            headers={"Authorization": f"Bearer {_ck}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                        )
+                        with urllib.request.urlopen(req3, timeout=30) as res3:
+                            upload_res = json.loads(res3.read().decode("utf-8"))
+                            remember_kling_object_key(object_key, _ck)
+                            break
+                    except urllib.error.HTTPError as _he:
+                        _last_he = _he
+                        continue
+                if upload_res is None:
+                    raise _last_he if _last_he else RuntimeError("Không xác nhận được upload")
                 self.send_json(200, {"success": True, "data": upload_res})
             except urllib.error.HTTPError as e:
                 err_text = e.read().decode("utf-8", errors="ignore")
@@ -2110,14 +2216,16 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             "sizeBytes": len(file_bytes)
                         }]
                     }
+                    kling_up_key = get_active_kling_key(min_balance=300)
                     req1 = urllib.request.Request(
                         f"{API_BASE}/api/v1/ext/batches/uploads/init",
                         data=json.dumps(init_payload).encode("utf-8"),
-                        headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                        headers={"Authorization": f"Bearer {kling_up_key}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
                     )
                     with urllib.request.urlopen(req1, timeout=30) as res1:
                         init_data = json.loads(res1.read().decode("utf-8"))
                         item = init_data["items"][0]
+                        remember_kling_object_key(item.get("objectKey"), kling_up_key)
 
                     # Bước 2: PUT trực tiếp dữ liệu file lên kho lưu trữ Cloudflare R2
                     req2 = urllib.request.Request(
@@ -2134,7 +2242,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     req3 = urllib.request.Request(
                         f"{API_BASE}/api/v1/ext/batches/uploads/complete",
                         data=json.dumps(comp_payload).encode("utf-8"),
-                        headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                        headers={"Authorization": f"Bearer {kling_up_key}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
                     )
                     with urllib.request.urlopen(req3, timeout=30) as res3:
                         upload_res = json.loads(res3.read().decode("utf-8"))
