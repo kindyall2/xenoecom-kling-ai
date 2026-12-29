@@ -1703,6 +1703,84 @@
       }
     }
 
+    let _iosPreparedFile = null;
+    let _iosPreparedProxyUrl = '';
+    let _iosDownloadAbort = null;
+
+    function closeIosDownloadModal() {
+      const m = document.getElementById('iosDownloadModal');
+      if (m) m.classList.add('hidden');
+      if (_iosDownloadAbort) {
+        try { _iosDownloadAbort.abort(); } catch (e) {}
+        _iosDownloadAbort = null;
+      }
+      _iosPreparedFile = null;
+    }
+
+    async function triggerIosShareSave() {
+      if (!_iosPreparedFile) return;
+      const msg = document.getElementById('iosDlStatus');
+      try {
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [_iosPreparedFile] }))) {
+          await navigator.share({
+            files: [_iosPreparedFile],
+            title: _iosPreparedFile.name
+          });
+          if (msg) msg.textContent = '✓ Đã xong! Bấm "Đóng" để tiếp tục tạo video.';
+        } else {
+          window.open(_iosPreparedProxyUrl, '_blank', 'noopener,noreferrer');
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        window.open(_iosPreparedProxyUrl, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    async function openIosDownloadModal(proxyUrl, filename) {
+      const m = document.getElementById('iosDownloadModal');
+      const status = document.getElementById('iosDlStatus');
+      const spin = document.getElementById('iosDlSpinner');
+      const shareBtn = document.getElementById('iosShareSaveBtn');
+      const fallbackLink = document.getElementById('iosDirectFallback');
+      if (!m) {
+        window.open(proxyUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      _iosPreparedFile = null;
+      _iosPreparedProxyUrl = proxyUrl;
+      if (_iosDownloadAbort) {
+        try { _iosDownloadAbort.abort(); } catch (e) {}
+      }
+      _iosDownloadAbort = new AbortController();
+
+      m.classList.remove('hidden');
+      if (status) status.textContent = 'Đang chuẩn bị file MP4 để lưu vào Ảnh...';
+      if (spin) spin.classList.remove('hidden');
+      if (shareBtn) shareBtn.classList.add('hidden');
+      if (fallbackLink) fallbackLink.href = proxyUrl;
+
+      try {
+        const res = await fetch(proxyUrl, { signal: _iosDownloadAbort.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        const file = new File([blob], filename, { type: 'video/mp4' });
+        _iosPreparedFile = file;
+        if (spin) spin.classList.add('hidden');
+        const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
+        const canShareFiles = !!(navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] })));
+        if (canShareFiles) {
+          if (status) status.textContent = `Sẵn sàng (${sizeMb} MB) — bấm nút bên dưới rồi chọn "Lưu video" để lưu thẳng vào Ảnh!`;
+          if (shareBtn) shareBtn.classList.remove('hidden');
+        } else {
+          if (status) status.textContent = `Trình duyệt này không hỗ trợ lưu trực tiếp (${sizeMb} MB). Hãy bấm "Mở file MP4" hoặc mở web bằng Safari!`;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (spin) spin.classList.add('hidden');
+        if (status) status.textContent = 'Không tải trước được file MP4. Hãy bấm nút "Mở file MP4" bên dưới!';
+      }
+    }
+
     function downloadVideo(url) {
       if (!url) return;
       const btn = document.getElementById('btnDownload');
@@ -1712,18 +1790,19 @@
         if (window.lucide) lucide.createIcons();
       }
       try {
-        // Đi qua /api/download-video để ép tải file MP4 thật trên iPhone/Android và ẩn kín link nguồn API
+        // Đi qua /api/download-video để ép tải file MP4 thật và ẩn kín link nguồn API
         const proxyUrl = '/api/download-video?url=' + encodeURIComponent(url);
+        const filename = 'xenoecom_video_' + Date.now() + '.mp4';
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (isIOS) {
+          // Mở hộp thoại ngay trong trang (KHÔNG rời trang, KHÔNG mất dấu X trên Zalo/iPhone)
+          openIosDownloadModal(proxyUrl, filename);
+          return;
+        }
         const a = document.createElement('a');
         a.style.display = 'none';
         a.href = proxyUrl;
-        a.download = 'xenoecom_video_' + Date.now() + '.mp4';
-        if (isIOS) {
-          // Mở ở tab mới để iPhone/Zalo không thoát mất trang tạo video (đóng tab là quay lại ngay, không phải tải lại)
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-        }
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         setTimeout(() => document.body.removeChild(a), 1500);
@@ -2136,6 +2215,27 @@
           🎁 Nhận Tiền Ngay
         </button>
       </form>
+    </div>
+  </div>
+  <!-- MODAL TẢI VIDEO TRỰC TIẾP TRÊN IPHONE (KHÔNG THOÁT TRANG) -->
+  <div id="iosDownloadModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" onclick="if(event.target===this) closeIosDownloadModal()">
+    <div class="glass-card rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-blue-500/40 relative text-center space-y-3.5">
+      <button type="button" onclick="closeIosDownloadModal()" aria-label="Đóng" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-gray-800 hover:bg-gray-700 text-gray-200 flex items-center justify-center text-base font-bold">✕</button>
+      <div class="w-12 h-12 rounded-2xl bg-blue-500/15 text-blue-400 border border-blue-500/30 mx-auto flex items-center justify-center">
+        <i data-lucide="download" class="w-6 h-6"></i>
+      </div>
+      <h3 class="text-base font-bold text-white">Tải Video MP4 (iPhone)</h3>
+      <div id="iosDlSpinner" class="w-7 h-7 mx-auto rounded-full border-2 border-blue-500/30 border-t-blue-400 animate-spin"></div>
+      <p id="iosDlStatus" class="text-xs text-gray-300 leading-relaxed">Đang chuẩn bị file MP4...</p>
+      <button id="iosShareSaveBtn" type="button" onclick="triggerIosShareSave()" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-sm font-bold shadow-lg">
+        📥 Lưu vào Ảnh / Chia sẻ
+      </button>
+      <a id="iosDirectFallback" href="#" target="_blank" rel="noopener noreferrer" class="block w-full py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 text-xs font-semibold">
+        Mở file MP4 (dự phòng)
+      </a>
+      <button type="button" onclick="closeIosDownloadModal()" class="w-full py-2 rounded-xl bg-transparent hover:bg-gray-800/60 text-gray-400 text-xs font-medium">
+        ✕ Đóng — quay lại trang tạo video
+      </button>
     </div>
   </div>
 </body>
