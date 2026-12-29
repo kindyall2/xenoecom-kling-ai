@@ -1121,6 +1121,66 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
         token = self.headers.get("X-Admin-Token", "").strip()
         return bool(token and (token == ADMIN_STATIC_TOKEN or token in ADMIN_TOKENS))
 
+    def _handle_download_video(self, head_only=False):
+        from urllib.parse import urlparse, parse_qs
+        query = parse_qs(urlparse(self.path).query)
+        target_url = query.get("url", [None])[0]
+        if not target_url:
+            self.send_json(400, {"error": "Thiếu link video để tải!"})
+            return
+        try:
+            hdrs = {"User-Agent": "Mozilla/5.0"}
+            rng = self.headers.get("Range")
+            if rng and not head_only:
+                hdrs["Range"] = rng
+            req = urllib.request.Request(target_url, headers=hdrs, method=("HEAD" if head_only else "GET"))
+            try:
+                res = urllib.request.urlopen(req, timeout=60)
+            except urllib.error.HTTPError as he:
+                if head_only and he.code in (405, 403):
+                    req = urllib.request.Request(target_url, headers={"User-Agent": "Mozilla/5.0", "Range": "bytes=0-0"}, method="GET")
+                    res = urllib.request.urlopen(req, timeout=30)
+                else:
+                    raise
+            with res:
+                status_code = 200 if head_only else (res.status if res.status in (200, 206) else 200)
+                self.send_response(status_code)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Disposition", 'attachment; filename="xenoecom_video.mp4"')
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Cache-Control", "no-store")
+                cl = res.headers.get("Content-Length")
+                cr = res.headers.get("Content-Range")
+                if head_only and cr and "/" in cr:
+                    total_len = cr.rsplit("/", 1)[-1].strip()
+                    if total_len.isdigit():
+                        cl = total_len
+                if cl:
+                    self.send_header("Content-Length", cl)
+                if not head_only and status_code == 206 and cr:
+                    self.send_header("Content-Range", cr)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                if not head_only:
+                    while True:
+                        chunk = res.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+        except Exception as e:
+            if not head_only:
+                self.send_json(500, {"error": str(e)})
+            else:
+                self.send_response(500)
+                self.end_headers()
+
+    def do_HEAD(self):
+        path = self.path.split("?")[0]
+        if path == "/api/download-video":
+            self._handle_download_video(head_only=True)
+            return
+        super().do_HEAD()
+
     def do_GET(self):
         path = self.path.split("?")[0]
 
@@ -1440,32 +1500,9 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(500, {"success": False, "error": sanitize_customer_error(e)})
             return
 
-        # API: Tải video MP4 trực tiếp về máy (Đảm bảo điện thoại iPhone/Android tải file MP4 thật, không ra file web)
+        # API: Tải video MP4 trực tiếp về máy (Hỗ trợ cả HEAD/Range cho iPhone Chrome & Safari)
         if path == "/api/download-video":
-            from urllib.parse import urlparse, parse_qs
-            query = parse_qs(urlparse(self.path).query)
-            target_url = query.get("url", [None])[0]
-            if not target_url:
-                self.send_json(400, {"error": "Thiếu link video để tải!"})
-                return
-            try:
-                req = urllib.request.Request(target_url, headers={"User-Agent": "Mozilla/5.0"})
-                with urllib.request.urlopen(req, timeout=60) as res:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "video/mp4")
-                    self.send_header("Content-Disposition", 'attachment; filename="kling_video.mp4"')
-                    cl = res.headers.get("Content-Length")
-                    if cl:
-                        self.send_header("Content-Length", cl)
-                    self.send_header("Access-Control-Allow-Origin", "*")
-                    self.end_headers()
-                    while True:
-                        chunk = res.read(65536)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-            except Exception as e:
-                self.send_json(500, {"error": str(e)})
+            self._handle_download_video(head_only=False)
             return
 
         super().do_GET()
