@@ -1703,7 +1703,7 @@
       }
     }
 
-    async function downloadVideo(url) {
+    function downloadVideo(url) {
       if (!url) return;
       const btn = document.getElementById('btnDownload');
       const origHtml = btn ? btn.innerHTML : '';
@@ -1711,33 +1711,16 @@
         btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Đang tải file MP4...';
         if (window.lucide) lucide.createIcons();
       }
-
       try {
-        // Tải trực tiếp từ CDN gốc của video (không qua server Render để tiết kiệm 100% băng thông)
-        const res = await fetch(url, { mode: 'cors' });
-        if (!res.ok) throw new Error('Direct CORS fetch failed');
-        const blob = await res.blob();
-        const blobUrl = window.URL.createObjectURL(blob);
+        // Đi qua /api/download-video để ép tải file MP4 thật trên iPhone/Android và ẩn kín link nguồn API
+        const proxyUrl = '/api/download-video?url=' + encodeURIComponent(url);
         const a = document.createElement('a');
         a.style.display = 'none';
-        a.href = blobUrl;
-        a.download = 'kling_video_' + Date.now() + '.mp4';
+        a.href = proxyUrl;
+        a.download = 'xenoecom_video_' + Date.now() + '.mp4';
         document.body.appendChild(a);
         a.click();
-        setTimeout(() => {
-          document.body.removeChild(a);
-          window.URL.revokeObjectURL(blobUrl);
-        }, 3000);
-      } catch (err) {
-        // Fallback mở trực tiếp link video gốc (không đi qua Render proxy)
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'kling_video_' + Date.now() + '.mp4';
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => document.body.removeChild(a), 1000);
+        setTimeout(() => document.body.removeChild(a), 1500);
       } finally {
         if (btn) {
           setTimeout(() => {
