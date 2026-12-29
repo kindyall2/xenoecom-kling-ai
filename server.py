@@ -454,7 +454,13 @@ class NgoctuMuseClient:
         return {"jobId": tid, "raw": raw}
 
     def get_video_job(self, job_id):
-        raw = self._request("GET", f"/v1/videos/{urllib.parse.quote(str(job_id), safe='')}", timeout=30)
+        try:
+            raw = self._request("GET", f"/v1/videos/{urllib.parse.quote(str(job_id), safe='')}", timeout=30)
+        except Exception as ex:
+            low_ex = str(ex).lower()
+            if "http 404" in low_ex or "tác vụ không tồn tại" in low_ex or "task not found" in low_ex:
+                return {"status": "failed", "resultUrl": "", "error": str(ex)}
+            raise
         raw_st = str((raw or {}).get("status") or "").lower()
         if raw_st in ("completed", "complete", "succeeded", "success", "done"):
             norm_st = "complete"
@@ -564,9 +570,10 @@ def finalize_muse_failure(job_id, fallback_user_id=None, fallback_cost=0):
 
 
 def is_video_url_dead(vurl):
-    """Chỉ trả True khi file MP4 trên media.aimu.site chắc chắn bị mất (HTTP 404/410 xác nhận 2 lần)."""
+    """Chỉ trả True khi file MP4 chắc chắn bị mất (HTTP 404/410 xác nhận 2 lần). Không đánh dấu chết khi 502/503/timeout tạm thời."""
     u = str(vurl or "").strip()
-    if not u or "aimu.site" not in u.lower():
+    low_u = u.lower()
+    if not u or ("aimu.site" not in low_u and "ngoctugroup.com" not in low_u):
         return False
     for attempt in range(2):
         try:
@@ -635,6 +642,13 @@ def is_sangtao_retryable_error(err_msg):
         "internal error",
         "server error",
         "bad gateway",
+        "404",
+        "tác vụ không tồn tại",
+        "task not found",
+        "no module named",
+        "hết thời gian chờ tạo",
+        "không phản hồi",
+        "khởi động lại",
         "502",
         "503",
         "504",
@@ -904,6 +918,7 @@ def sanitize_customer_error(msg, fallback="Hệ thống AI đang bận hoặc b�
         "stai_", "sk-rs-", "kling_sk_", "mk_", "api_key", "api key",
         "key kế tiếp", "tạm ngưng", "kho api", "hết key", "mã tác vụ từ",
         "credit", "availablecredit", "token", "quota", "estimate_cost",
+        "insufficient_balance", "wallet balance", "not enough to cover",
         "http 4", "http 5", "https://", "http://", "/v1/", "/v2/", "retry-after",
         "agent_queue_full", "unauthorized", "forbidden", "traceback",
     )
@@ -1023,7 +1038,7 @@ def get_kling_wallet_balance(key, force=False):
             return KLING_WALLET_CACHE.get(key, (0, 0))[0]
 
 
-def get_active_kling_key(min_balance=300):
+def get_active_kling_key(min_balance=1000):
     """Ưu tiên dùng key đầu (tiêu hết số dư cũ), tự động chuyển sang key kế tiếp khi hết tiền."""
     for key in KLING_ALL_KEYS:
         if get_kling_wallet_balance(key) >= min_balance:
@@ -1128,20 +1143,75 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
         if not target_url:
             self.send_json(400, {"error": "Thiếu link video để tải!"})
             return
-        try:
-            hdrs = {"User-Agent": "Mozilla/5.0"}
-            rng = self.headers.get("Range")
-            if rng and not head_only:
-                hdrs["Range"] = rng
-            req = urllib.request.Request(target_url, headers=hdrs, method=("HEAD" if head_only else "GET"))
+        last_err = None
+        last_code = 502
+        res = None
+        max_attempts = 2 if head_only else 3
+        for attempt in range(max_attempts):
             try:
-                res = urllib.request.urlopen(req, timeout=60)
+                hdrs = {"User-Agent": "Mozilla/5.0"}
+                rng = self.headers.get("Range")
+                if rng and not head_only:
+                    hdrs["Range"] = rng
+                req = urllib.request.Request(target_url, headers=hdrs, method=("HEAD" if head_only else "GET"))
+                try:
+                    res = urllib.request.urlopen(req, timeout=(15 if head_only else 25))
+                except urllib.error.HTTPError as he:
+                    if head_only and he.code in (405, 403):
+                        req = urllib.request.Request(target_url, headers={"User-Agent": "Mozilla/5.0", "Range": "bytes=0-0"}, method="GET")
+                        res = urllib.request.urlopen(req, timeout=20)
+                    else:
+                        raise
+                break
             except urllib.error.HTTPError as he:
-                if head_only and he.code in (405, 403):
-                    req = urllib.request.Request(target_url, headers={"User-Agent": "Mozilla/5.0", "Range": "bytes=0-0"}, method="GET")
-                    res = urllib.request.urlopen(req, timeout=30)
-                else:
-                    raise
+                last_err = he
+                last_code = he.code
+                if he.code in (429, 500, 502, 503, 504) and attempt < max_attempts - 1:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                break
+            except Exception as e:
+                last_err = e
+                last_code = 503
+                if attempt < max_attempts - 1:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                break
+
+        if res is None:
+            print(f"[DOWNLOAD-PROXY] Failed after {max_attempts} attempts ({last_code}): {str(last_err)[:160]}", flush=True)
+            if head_only:
+                self.send_response(503 if last_code in (500, 502, 503, 504, 429) else 404)
+                self.end_headers()
+                return
+            accept_hdr = (self.headers.get("Accept") or "").lower()
+            friendly_msg = "Máy chủ tải video đang quá tải tạm thời. Vui lòng đợi vài giây rồi bấm \"Thử tải lại\" nhé!"
+            if "text/html" in accept_hdr:
+                page = (
+                    "<!DOCTYPE html><html lang='vi'><head><meta charset='utf-8'>"
+                    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                    "<title>Đang bận — Tải Video</title>"
+                    "<style>body{margin:0;background:#0b1120;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;box-sizing:border-box}"
+                    ".card{max-width:420px;width:100%;background:#111827;border:1px solid #1f2937;border-radius:16px;padding:24px;text-align:center}"
+                    "h2{margin:0 0 10px;font-size:18px}p{margin:0 0 20px;font-size:14px;color:#94a3b8;line-height:1.5}"
+                    "button,a{display:block;width:100%;box-sizing:border-box;padding:12px;border-radius:10px;font-size:14px;font-weight:600;text-decoration:none;border:0;cursor:pointer;margin-top:10px}"
+                    ".btn-retry{background:#2563eb;color:#fff}.btn-back{background:#1e293b;color:#e2e8f0}</style></head>"
+                    "<body><div class='card'><h2>⏳ Video đang bận tạm thời</h2>"
+                    f"<p>{friendly_msg}</p>"
+                    "<button class='btn-retry' onclick='location.reload()'>↻ Thử tải lại ngay</button>"
+                    "<a class='btn-back' href='/'>← Quay lại trang tạo video</a></div></body></html>"
+                ).encode("utf-8")
+                self.send_response(503)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+                return
+            self.send_json(503, {"error": friendly_msg})
+            return
+
+        try:
             with res:
                 status_code = 200 if head_only else (res.status if res.status in (200, 206) else 200)
                 self.send_response(status_code)
@@ -1168,11 +1238,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                             break
                         self.wfile.write(chunk)
         except Exception as e:
-            if not head_only:
-                self.send_json(500, {"error": str(e)})
-            else:
-                self.send_response(500)
-                self.end_headers()
+            print(f"[DOWNLOAD-PROXY] Stream error: {str(e)[:160]}", flush=True)
 
     def do_HEAD(self):
         path = self.path.split("?")[0]
