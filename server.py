@@ -1184,6 +1184,23 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
 
+        # ROUTE: Trang chủ (luôn gắn Cache-Control: no-store để iPhone/Zalo nhận bản mới ngay)
+        if path in ["/", "/index.html"]:
+            idx_file = os.path.join(os.path.dirname(__file__), "public", "index.html")
+            if not os.path.exists(idx_file):
+                idx_file = os.path.join(os.path.dirname(__file__), "index.html")
+            if os.path.exists(idx_file):
+                with open(idx_file, "rb") as f:
+                    content = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+                self.send_header("Pragma", "no-cache")
+                self.end_headers()
+                self.wfile.write(content)
+                return
+
         # ROUTE: Trang Admin Panel (/admin)
         if path in ["/admin", "/admin/"]:
             admin_file = os.path.join(os.path.dirname(__file__), "public", "admin.html")
