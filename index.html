@@ -1714,10 +1714,16 @@
       try {
         // Đi qua /api/download-video để ép tải file MP4 thật trên iPhone/Android và ẩn kín link nguồn API
         const proxyUrl = '/api/download-video?url=' + encodeURIComponent(url);
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const a = document.createElement('a');
         a.style.display = 'none';
         a.href = proxyUrl;
         a.download = 'xenoecom_video_' + Date.now() + '.mp4';
+        if (isIOS) {
+          // Mở ở tab mới để iPhone/Zalo không thoát mất trang tạo video (đóng tab là quay lại ngay, không phải tải lại)
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+        }
         document.body.appendChild(a);
         a.click();
         setTimeout(() => document.body.removeChild(a), 1500);
