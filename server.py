@@ -928,16 +928,24 @@ def sanitize_customer_error(msg, fallback="Hệ thống AI đang bận hoặc b�
 
 
 def auto_hide_grok_if_empty():
-    """Tự động ẩn tab Muse Video (và chuyển tab mặc định về Ảnh Sang Video nếu đang chọn Muse) khi cả 2 kho (Trả phí & Miễn phí 10s) đều hết sạch key."""
+    """Tự động ẩn tab Muse Video khi cả 2 kho (Trả phí & Miễn phí 10s) CHẮC CHẮN hết sạch key (xác nhận 2 lần trực tiếp từ Supabase, tuyệt đối không ẩn nhầm khi lỗi mạng)."""
     try:
-        if not db.get_active_grok_keys() and not db.get_active_muse_10s_keys():
-            cfg = db.get_site_config()
-            if cfg.get("showMuse", True):
-                new_tab = "image" if cfg.get("defaultTab") == "muse" else cfg.get("defaultTab", "image")
-                db.save_site_config(default_tab=new_tab, show_muse=False)
-                return True
+        if not db.is_supabase_enabled():
+            return False
+        for attempt in range(2):
+            rows = db.s_req("grok_api_keys?status=in.(active,active_10s)&select=id&limit=1")
+            if not isinstance(rows, list) or len(rows) > 0:
+                return False
+            if attempt == 0:
+                time.sleep(0.5)
+        cfg = db.get_site_config()
+        if cfg.get("showMuse", True):
+            new_tab = "image" if cfg.get("defaultTab") == "muse" else cfg.get("defaultTab", "image")
+            db.save_site_config(default_tab=new_tab, show_muse=False)
+            print("[MUSE] Confirmed 0 active/active_10s keys twice -> auto-hid Muse tab", flush=True)
+            return True
     except Exception as e:
-        print("[MUSE] auto_hide_grok_if_empty error:", e)
+        print("[MUSE] auto_hide_grok_if_empty skipped due to DB error:", e, flush=True)
     return False
 
 
@@ -1356,9 +1364,15 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
         # API PUBLIC: Lấy cấu hình giao diện Web (Tab mặc định, Bật/Tắt Kling & Muse 2, và thời lượng Muse tối đa hiện khả dụng)
         if path == "/api/site-config":
-            auto_hide_grok_if_empty()
             cfg = db.get_site_config()
-            has_paid = bool(db.get_active_grok_keys())
+            has_paid = True
+            try:
+                if db.is_supabase_enabled():
+                    paid_rows = db.s_req("grok_api_keys?status=eq.active&select=id&limit=1")
+                    if isinstance(paid_rows, list):
+                        has_paid = len(paid_rows) > 0
+            except Exception:
+                has_paid = True
             cfg["museMaxDuration"] = 30 if has_paid else 10
             self.send_json(200, {"success": True, **cfg})
             return
