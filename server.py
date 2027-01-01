@@ -59,7 +59,7 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Theanh2025@")
 # Cấu hình Muse Video (Chạy song song LinhStudio api.ngoctugroup.com + SangTao.ai API v2 + Aimu.site API v1)
 NGOCTU_API_BASE = "https://api.ngoctugroup.com"
 SANGTAO_API_BASE = "https://api.sangtao.ai/v2"
-AIMU_API_BASE = "https://api.aimu.site/v1"
+AIMU_API_BASE = "https://aimu.site/v1"
 MUSE_MIN_DURATION = 6
 MUSE_MAX_DURATION = 30
 MUSE_PRICE_PER_SEC = 40      # 40đ/giây -> 6s=240đ, 10s=400đ, 15s=600đ, 20s=800đ, 25s=1.000đ, 30s=1.200đ
@@ -296,14 +296,12 @@ class AimuMuseClient:
             "model": "muse-video",
             "prompt": prompt,
             "duration": dur,
-            "resolution": "720p",
         }
         if aspect_ratio and str(aspect_ratio).lower() != "auto":
             payload["aspect_ratio"] = str(aspect_ratio)
         if reference_images:
             payload["reference_images"] = reference_images[:10]
-            payload["image"] = reference_images[0]
-        raw = self._request("POST", "/videos/generations", payload, timeout=60)
+        raw = self._request("POST", "/videos", payload, timeout=60)
         inner = raw.get("data") if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else raw
         tid = ""
         if isinstance(inner, dict):
@@ -484,7 +482,7 @@ class NgoctuMuseClient:
 
 
 def is_aimu_key(api_key):
-    return (api_key or "").strip().startswith("sk-rs-")
+    return (api_key or "").strip().startswith(("sk-rs-", "afk_"))
 
 
 def is_ngoctu_key(api_key):
@@ -511,6 +509,8 @@ def format_muse_balance(val, unit="credits"):
     if unit == "đ":
         return f"{int(round(val)):,} đ".replace(",", ".")
     if unit == "tokens":
+        if val >= 1_000_000_000:
+            return f"{val / 1_000_000_000:.2f}B tokens"
         if val >= 1_000_000:
             return f"{val / 1_000_000:.1f}M tokens"
         if val >= 1_000:
@@ -649,6 +649,9 @@ def is_sangtao_retryable_error(err_msg):
         "hết thời gian chờ tạo",
         "không phản hồi",
         "khởi động lại",
+        "cannot access free variable",
+        "tệp tham chiếu",
+        "khung tải tệp",
         "502",
         "503",
         "504",
@@ -914,8 +917,8 @@ def sanitize_customer_error(msg, fallback="Hệ thống AI đang bận hoặc b�
         return fallback
     low = s.lower()
     leak_words = (
-        "aimu", "sangtao", "klinggiare", "cinai", "ngoctugroup", "linhstudio", "linh studio",
-        "stai_", "sk-rs-", "kling_sk_", "mk_", "api_key", "api key",
+        "aimu", "sangtao", "klinggiare", "cinai", "ngoctugroup", "linhstudio", "linh studio", "afanta",
+        "stai_", "sk-rs-", "afk_", "kling_sk_", "mk_", "api_key", "api key",
         "key kế tiếp", "tạm ngưng", "kho api", "hết key", "mã tác vụ từ",
         "credit", "availablecredit", "token", "quota", "estimate_cost",
         "insufficient_balance", "wallet balance", "not enough to cover",
