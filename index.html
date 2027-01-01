@@ -480,7 +480,7 @@
                 </div>
               </div>
 
-              <video id="resultVideo" controls playsinline class="hidden w-full h-full object-contain rounded-xl" src=""></video>
+              <video id="resultVideo" controls playsinline preload="metadata" class="hidden w-full h-full object-contain rounded-xl" src=""></video>
 
             </div>
           </div>
@@ -1906,7 +1906,7 @@
           return `
             <div class="glass-card rounded-xl p-2.5 border border-gray-800 space-y-1.5">
               <div class="aspect-[16/9] bg-black rounded-lg overflow-hidden">
-                <video src="${item.videoUrl}" controls playsinline class="w-full h-full object-contain"></video>
+                <video src="${item.videoUrl}" controls playsinline preload="metadata" class="w-full h-full object-contain"></video>
               </div>
               <p class="text-xs text-gray-300 font-medium line-clamp-2" title="${safePrompt}">${safePrompt}</p>
               <div class="flex items-center justify-between text-[10px] text-gray-500 pt-1 border-t border-gray-800">
@@ -1958,7 +1958,7 @@
       grid.innerHTML = history.map(item => `
         <div class="glass-card rounded-xl p-2.5 border border-gray-800 space-y-1.5">
           <div class="aspect-[16/9] bg-black rounded-lg overflow-hidden">
-            <video src="${item.url}" controls playsinline class="w-full h-full object-contain"></video>
+            <video src="${item.url}" controls playsinline preload="metadata" class="w-full h-full object-contain"></video>
           </div>
           <p class="text-xs text-gray-300 font-medium line-clamp-2" title="${item.prompt}">${item.prompt}</p>
           <div class="flex items-center justify-between text-[10px] text-gray-500 pt-1 border-t border-gray-800">
