@@ -801,28 +801,24 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
                     continue
             return None
 
-        # Nhánh 0: Job gốc trên LinhStudio -> ưu tiên SangTao.ai -> LinhStudio key khác -> Aimu.site
+        # Nhánh 0: Job gốc trên LinhStudio -> ưu tiên Aimu.site -> LinhStudio key khác -> SangTao.ai
         if old_is_ngoctu:
-            if st_pool:
-                nid = _try_sangtao(_order_diff_first(st_pool), "MUSE-NT-TO-STAI")
+            if aimu_pool:
+                nid = _try_aimu(_order_diff_first(aimu_pool), "MUSE-NT-TO-AIMU")
                 if nid:
                     return nid
             if nt_pool:
                 nid = _try_ngoctu(_order_diff_first(nt_pool), "MUSE-RETRY-NT")
                 if nid:
                     return nid
-            if aimu_pool:
-                return _try_aimu(_order_diff_first(aimu_pool), "MUSE-NT-TO-AIMU")
+            if st_pool:
+                return _try_sangtao(_order_diff_first(st_pool), "MUSE-NT-TO-STAI")
             return None
 
-        # Nhánh 1: Job gốc trên SangTao.ai -> lần 1 ưu tiên LinhStudio (20đ/s, ổn định) -> key SangTao khác -> Aimu.site
+        # Nhánh 1: Job gốc trên SangTao.ai -> ưu tiên LinhStudio -> Aimu.site -> SangTao key khác
         if not old_is_aimu:
             if nt_pool:
                 nid = _try_ngoctu(_order_diff_first(nt_pool), "MUSE-STAI-TO-NT")
-                if nid:
-                    return nid
-            if cur_retries == 0 and st_pool:
-                nid = _try_sangtao(_order_diff_first(st_pool), "MUSE-RETRY-STAI")
                 if nid:
                     return nid
             if aimu_pool:
@@ -830,20 +826,20 @@ def try_failover_aimu_job_to_sangtao(old_job_id, old_used_key, err_msg):
                 if nid:
                     return nid
             if st_pool:
-                return _try_sangtao(_order_diff_first(st_pool), "MUSE-RETRY-STAI-2")
+                return _try_sangtao(_order_diff_first(st_pool), "MUSE-RETRY-STAI")
             return None
 
-        # Nhánh 2: Job gốc trên Aimu.site (kể cả lỗi 404 mất file) -> ưu tiên LinhStudio -> SangTao.ai -> Aimu key khác
+        # Nhánh 2: Job gốc trên Aimu.site -> ưu tiên LinhStudio -> Aimu key khác -> SangTao.ai
         if nt_pool:
             nid = _try_ngoctu(nt_pool, "MUSE-AIMU-TO-NT")
             if nid:
                 return nid
-        if st_pool:
-            nid = _try_sangtao(st_pool, "MUSE-FAILOVER")
+        if aimu_pool:
+            nid = _try_aimu(_order_diff_first(aimu_pool), "MUSE-RETRY-AIMU")
             if nid:
                 return nid
-        if aimu_pool:
-            return _try_aimu(_order_diff_first(aimu_pool), "MUSE-RETRY-AIMU")
+        if st_pool:
+            return _try_sangtao(st_pool, "MUSE-FAILOVER")
         return None
     finally:
         with MUSE_RETRY_LOCK:
@@ -1965,8 +1961,8 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                     if st_list:
                         si = rr_idx % len(st_list)
                         st_list = st_list[si:] + st_list[:si]
-                    # Ưu tiên LinhStudio (20đ/s, 5 luồng, ổn định) -> SangTao.ai -> Aimu.site (dự phòng cuối vì hay mất file 404)
-                    return nt_list + st_list + aimu_list
+                    # Ưu tiên LinhStudio -> Aimu.site -> SangTao.ai
+                    return nt_list + aimu_list + st_list
 
                 with GROK_RR_LOCK:
                     idx10 = MUSE_10S_RR_INDEX
