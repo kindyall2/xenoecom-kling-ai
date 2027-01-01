@@ -359,6 +359,8 @@ class AimuMuseClient:
         vurl = self._extract_video_url(raw) or self._extract_video_url(inner)
         if vurl and norm_st == "processing" and raw_st == "":
             norm_st = "complete"
+        if norm_st == "complete" and job_id and (not vurl or "aimu.site" in vurl.lower()):
+            vurl = f"/api/aimu-video?id={urllib.parse.quote(str(job_id), safe='')}"
         err_msg = ""
         for src in (inner, raw):
             if isinstance(src, dict) and (src.get("error") or src.get("message")):
@@ -1143,6 +1145,90 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
         token = self.headers.get("X-Admin-Token", "").strip()
         return bool(token and (token == ADMIN_STATIC_TOKEN or token in ADMIN_TOKENS))
 
+    def _handle_aimu_video(self, external_id, head_only=False, as_download=False):
+        eid = str(external_id or "").strip()
+        if not eid or not re.match(r"^[A-Za-z0-9._-]+$", eid):
+            self.send_json(400, {"error": "Mã video không hợp lệ!"})
+            return
+        try:
+            rec = db.get_grok_video_by_call_id(eid)
+        except Exception:
+            rec = None
+        ukey = (rec or {}).get("used_key") or ""
+        if not ukey or not is_aimu_key(ukey):
+            self.send_json(404, {"error": "Không tìm thấy video!"})
+            return
+        target_url = f"{AIMU_API_BASE}/videos/{urllib.parse.quote(eid, safe='')}/content"
+        auth_hdrs = {"Authorization": f"Bearer {ukey}", "User-Agent": GROK_TV_UA}
+        res = None
+        last_code = 502
+        max_attempts = 2 if head_only else 3
+        for attempt in range(max_attempts):
+            try:
+                hdrs = dict(auth_hdrs)
+                rng = self.headers.get("Range")
+                if rng and not head_only:
+                    hdrs["Range"] = rng
+                req = urllib.request.Request(target_url, headers=hdrs, method=("HEAD" if head_only else "GET"))
+                try:
+                    res = urllib.request.urlopen(req, timeout=(15 if head_only else 30))
+                except urllib.error.HTTPError as he:
+                    if head_only and he.code in (405, 403):
+                        req = urllib.request.Request(target_url, headers={**auth_hdrs, "Range": "bytes=0-0"}, method="GET")
+                        res = urllib.request.urlopen(req, timeout=20)
+                    else:
+                        raise
+                break
+            except urllib.error.HTTPError as he:
+                last_code = he.code
+                if he.code in (429, 500, 502, 503, 504) and attempt < max_attempts - 1:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                break
+            except Exception:
+                last_code = 503
+                if attempt < max_attempts - 1:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                break
+        if res is None:
+            if head_only:
+                self.send_response(last_code if last_code in (404, 410) else 503)
+                self.end_headers()
+                return
+            msg = "Video này đã hết hạn lưu trữ trên máy chủ gốc." if last_code in (404, 410) else "Máy chủ phát video đang bận tạm thời, vui lòng thử lại sau vài giây!"
+            self.send_json(last_code if last_code in (404, 410) else 503, {"error": msg})
+            return
+        try:
+            with res:
+                status_code = 200 if head_only else (res.status if res.status in (200, 206) else 200)
+                self.send_response(status_code)
+                self.send_header("Content-Type", "video/mp4")
+                disp = 'attachment; filename="xenoecom_video.mp4"' if as_download else "inline"
+                self.send_header("Content-Disposition", disp)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Cache-Control", "no-store" if as_download else "public, max-age=3600")
+                cl = res.headers.get("Content-Length")
+                cr = res.headers.get("Content-Range")
+                if head_only and cr and "/" in cr:
+                    total_len = cr.rsplit("/", 1)[-1].strip()
+                    if total_len.isdigit():
+                        cl = total_len
+                if cl:
+                    self.send_header("Content-Length", cl)
+                if not head_only and status_code == 206 and cr:
+                    self.send_header("Content-Range", cr)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                if not head_only:
+                    while True:
+                        chunk = res.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+        except Exception as e:
+            print(f"[AIMU-PROXY] Stream error ({eid}): {str(e)[:120]}", flush=True)
+
     def _handle_download_video(self, head_only=False):
         from urllib.parse import urlparse, parse_qs
         query = parse_qs(urlparse(self.path).query)
@@ -1150,6 +1236,15 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
         if not target_url:
             self.send_json(400, {"error": "Thiếu link video để tải!"})
             return
+        if target_url.startswith("/api/aimu-video"):
+            aq = parse_qs(urlparse(target_url).query)
+            self._handle_aimu_video(aq.get("id", [""])[0], head_only=head_only, as_download=True)
+            return
+        if "aimu.site/v1/videos/" in target_url.lower():
+            m_eid = re.search(r"/v1/videos/([^/?#]+)", target_url)
+            if m_eid:
+                self._handle_aimu_video(m_eid.group(1), head_only=head_only, as_download=True)
+                return
         last_err = None
         last_code = 502
         res = None
@@ -1248,14 +1343,24 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
             print(f"[DOWNLOAD-PROXY] Stream error: {str(e)[:160]}", flush=True)
 
     def do_HEAD(self):
+        from urllib.parse import urlparse, parse_qs
         path = self.path.split("?")[0]
         if path == "/api/download-video":
             self._handle_download_video(head_only=True)
             return
+        if path == "/api/aimu-video":
+            q = parse_qs(urlparse(self.path).query)
+            self._handle_aimu_video(q.get("id", [""])[0], head_only=True, as_download=False)
+            return
         super().do_HEAD()
 
     def do_GET(self):
+        from urllib.parse import urlparse, parse_qs
         path = self.path.split("?")[0]
+        if path == "/api/aimu-video":
+            q = parse_qs(urlparse(self.path).query)
+            self._handle_aimu_video(q.get("id", [""])[0], head_only=False, as_download=False)
+            return
 
         # ROUTE: Trang chủ (luôn gắn Cache-Control: no-store để iPhone/Zalo nhận bản mới ngay)
         if path in ["/", "/index.html"]:
