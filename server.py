@@ -1173,7 +1173,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 try:
                     res = urllib.request.urlopen(req, timeout=(15 if head_only else 30))
                 except urllib.error.HTTPError as he:
-                    if head_only and he.code in (405, 403):
+                    if head_only and he.code in (403, 404, 405):
                         req = urllib.request.Request(target_url, headers={**auth_hdrs, "Range": "bytes=0-0"}, method="GET")
                         res = urllib.request.urlopen(req, timeout=20)
                     else:
@@ -1259,7 +1259,7 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                 try:
                     res = urllib.request.urlopen(req, timeout=(15 if head_only else 25))
                 except urllib.error.HTTPError as he:
-                    if head_only and he.code in (405, 403):
+                    if head_only and he.code in (403, 404, 405):
                         req = urllib.request.Request(target_url, headers={"User-Agent": "Mozilla/5.0", "Range": "bytes=0-0"}, method="GET")
                         res = urllib.request.urlopen(req, timeout=20)
                     else:
