@@ -28,10 +28,23 @@ def s_req(path, method="GET", data=None, extra_headers=None):
     if extra_headers:
         headers.update(extra_headers)
     body = json.dumps(data).encode("utf-8") if data is not None else None
-    req = urllib.request.Request(f"{SUPABASE_URL}/rest/v1/{path}", data=body, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=10) as res:
-        content = res.read().decode("utf-8")
-        return json.loads(content) if content else None
+    max_attempts = 3
+    for attempt in range(max_attempts):
+        req = urllib.request.Request(f"{SUPABASE_URL}/rest/v1/{path}", data=body, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=12) as res:
+                content = res.read().decode("utf-8")
+                return json.loads(content) if content else None
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503, 504) and attempt < max_attempts - 1:
+                time.sleep(0.4 * (attempt + 1))
+                continue
+            raise
+        except Exception:
+            if method != "POST" and attempt < max_attempts - 1:
+                time.sleep(0.4 * (attempt + 1))
+                continue
+            raise
 
 def s_count(path):
     """Đếm chính xác tổng số dòng trên Supabase (không bị giới hạn 1000 dòng mặc định)."""
@@ -103,15 +116,13 @@ def init_db():
 
 # 1. Tìm user theo username hoặc email
 def find_user_by_login(identifier):
+    import urllib.parse
     identifier = identifier.strip()
     if is_supabase_enabled():
-        try:
-            # ilike tìm kiếm không phân biệt hoa thường
-            q = f"users?or=(username.ilike.{identifier},email.ilike.{identifier})&select=*"
-            res = s_req(q)
-            return res[0] if res else None
-        except Exception as e:
-            print("[DB] Supabase find_user_by_login error:", e)
+        enc = urllib.parse.quote(identifier, safe="")
+        q = f"users?or=(username.ilike.{enc},email.ilike.{enc})&select=*"
+        res = s_req(q)
+        return res[0] if res else None
     
     conn = get_sqlite()
     c = conn.cursor()
@@ -127,18 +138,16 @@ def create_user(username, email, password_hash, initial_balance=0):
     username = username.strip()
     email = email.strip()
     if is_supabase_enabled():
-        try:
-            payload = {
-                "username": username,
-                "email": email,
-                "password_hash": password_hash,
-                "balance": initial_balance
-            }
-            res = s_req("users", method="POST", data=payload, extra_headers={"Prefer": "return=representation"})
-            if res and len(res) > 0:
-                return res[0]
-        except Exception as e:
-            print("[DB] Supabase create_user error:", e)
+        payload = {
+            "username": username,
+            "email": email,
+            "password_hash": password_hash,
+            "balance": initial_balance
+        }
+        res = s_req("users", method="POST", data=payload, extra_headers={"Prefer": "return=representation"})
+        if res and len(res) > 0:
+            return res[0]
+        raise RuntimeError("Không thể tạo tài khoản trên hệ thống đám mây, vui lòng thử lại!")
     
     conn = get_sqlite()
     c = conn.cursor()
@@ -152,11 +161,8 @@ def create_user(username, email, password_hash, initial_balance=0):
 # 3. Quản lý Session
 def create_session(token, user_id):
     if is_supabase_enabled():
-        try:
-            s_req("sessions", method="POST", data={"token": token, "user_id": user_id, "created_at": int(time.time())})
-            return True
-        except Exception as e:
-            print("[DB] Supabase create_session error:", e)
+        s_req("sessions", method="POST", data={"token": token, "user_id": user_id, "created_at": int(time.time())})
+        return True
     
     conn = get_sqlite()
     c = conn.cursor()
@@ -176,8 +182,10 @@ def get_user_by_session_token(token):
             if res and len(res) > 0 and res[0].get("users"):
                 u = res[0]["users"]
                 return {"id": u["id"], "username": u["username"], "email": u["email"], "balance": u["balance"], "token": token}
+            return None
         except Exception as e:
             print("[DB] Supabase get_user_by_session_token error:", e)
+            return None
     
     conn = get_sqlite()
     c = conn.cursor()
@@ -195,6 +203,7 @@ def delete_session(token):
             return True
         except Exception as e:
             print("[DB] Supabase delete_session error:", e)
+            return False
     conn = get_sqlite()
     c = conn.cursor()
     c.execute("DELETE FROM sessions WHERE token = ?", (token,))
@@ -205,17 +214,14 @@ def delete_session(token):
 # 4. Quản lý số dư (Balance)
 def adjust_user_balance(user_id, amount_diff):
     if is_supabase_enabled():
-        try:
-            # Lấy balance hiện tại
-            u_res = s_req(f"users?id=eq.{user_id}&select=balance")
-            if u_res and len(u_res) > 0:
-                current_bal = int(u_res[0].get("balance", 0))
-                new_bal = max(0, current_bal + amount_diff)
-                up_res = s_req(f"users?id=eq.{user_id}", method="PATCH", data={"balance": new_bal}, extra_headers={"Prefer": "return=representation"})
-                if up_res and len(up_res) > 0:
-                    return new_bal
-        except Exception as e:
-            print("[DB] Supabase adjust_user_balance error:", e)
+        u_res = s_req(f"users?id=eq.{user_id}&select=balance")
+        if u_res and len(u_res) > 0:
+            current_bal = int(u_res[0].get("balance", 0))
+            new_bal = max(0, current_bal + amount_diff)
+            up_res = s_req(f"users?id=eq.{user_id}", method="PATCH", data={"balance": new_bal}, extra_headers={"Prefer": "return=representation"})
+            if up_res and len(up_res) > 0:
+                return new_bal
+        raise RuntimeError(f"Không tìm thấy tài khoản #{user_id} trên hệ thống đám mây!")
 
     conn = get_sqlite()
     c = conn.cursor()
@@ -229,18 +235,15 @@ def adjust_user_balance(user_id, amount_diff):
 # 5. Lịch sử Video của người dùng
 def add_user_video(user_id, job_id, prompt, cost, status="processing"):
     if is_supabase_enabled():
-        try:
-            payload = {
-                "user_id": user_id,
-                "job_id": job_id,
-                "prompt": prompt,
-                "cost": cost,
-                "status": status
-            }
-            s_req("user_videos", method="POST", data=payload)
-            return True
-        except Exception as e:
-            print("[DB] Supabase add_user_video error:", e)
+        payload = {
+            "user_id": user_id,
+            "job_id": job_id,
+            "prompt": prompt,
+            "cost": cost,
+            "status": status
+        }
+        s_req("user_videos", method="POST", data=payload)
+        return True
     
     conn = get_sqlite()
     c = conn.cursor()
@@ -257,6 +260,7 @@ def update_video_url(job_id, video_url):
             return True
         except Exception as e:
             print("[DB] Supabase update_video_url error:", e)
+            return False
 
     conn = get_sqlite()
     c = conn.cursor()
@@ -272,6 +276,7 @@ def update_video_failed(job_id):
             return True
         except Exception as e:
             print("[DB] Supabase update_video_failed error:", e)
+            return False
 
     conn = get_sqlite()
     c = conn.cursor()
@@ -297,8 +302,10 @@ def get_user_videos(user_id, limit=20):
                     "externalId": r.get("external_id"),
                     "usedKey": r.get("used_key"),
                 } for r in rows]
+            return []
         except Exception as e:
             print("[DB] Supabase get_user_videos error:", e)
+            return []
 
     conn = get_sqlite()
     c = conn.cursor()
@@ -674,12 +681,26 @@ def redeem_gift_code(user_id, username, raw_code):
         meta["usedBy"] = used_by
         new_status = "gift_used" if used_count >= max_uses else "gift_active"
 
-        s_req(
-            f"grok_api_keys?id=eq.{row['id']}",
+        old_status = row.get("status")
+        old_note = row.get("note") or "{}"
+        patched = s_req(
+            f"grok_api_keys?id=eq.{row['id']}&status=eq.gift_active",
             method="PATCH",
             data={"status": new_status, "note": json.dumps(meta, ensure_ascii=False)},
+            extra_headers={"Prefer": "return=representation"},
         )
-        new_bal = adjust_user_balance(user_id, amount)
+        if not patched or len(patched) == 0:
+            return False, "Mã Gift Code này đã được sử dụng hết lượt!", 0, None
+        try:
+            new_bal = adjust_user_balance(user_id, amount)
+        except Exception as bal_err:
+            # Hoàn tác trạng thái gift code nếu cộng tiền thất bại để khách không mất mã!
+            try:
+                s_req(f"grok_api_keys?id=eq.{row['id']}", method="PATCH", data={"status": old_status, "note": old_note})
+            except Exception:
+                pass
+            print("[DB] redeem_gift_code rollback:", bal_err)
+            return False, "Hệ thống đang bận, chưa cộng được tiền. Mã Gift Code vẫn còn nguyên, vui lòng thử lại!", 0, None
         return True, f"Nhận thành công {amount:,} đ từ mã Gift Code {code}!".replace(",", "."), amount, new_bal
     except Exception as e:
         print("[DB] Supabase redeem_gift_code error:", e)
@@ -696,6 +717,7 @@ def get_admin_stats():
             return total_users, total_user_balance, total_videos
         except Exception as e:
             print("[DB] Supabase get_admin_stats error:", e)
+            return 0, 0, 0
 
     conn = get_sqlite()
     c = conn.cursor()
@@ -720,6 +742,7 @@ def get_admin_users():
             return users
         except Exception as e:
             print("[DB] Supabase get_admin_users error:", e)
+            return []
 
     conn = get_sqlite()
     c = conn.cursor()
@@ -755,6 +778,7 @@ def get_admin_videos(limit=40):
             return result
         except Exception as e:
             print("[DB] Supabase get_admin_videos error:", e)
+            return []
 
     conn = get_sqlite()
     c = conn.cursor()
