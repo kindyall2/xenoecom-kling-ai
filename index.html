@@ -1507,7 +1507,8 @@
             setUIGenerating(false);
           }
         } catch (err) {
-          alert('Lỗi kết nối khi gửi yêu cầu Muse Video!');
+          loadUserVideos();
+          alert('Kết nối hơi chậm khi gửi yêu cầu Muse Video. Hệ thống đang cập nhật lại danh sách — vui lòng kiểm tra mục "Video Đã Tạo" trước khi bấm tạo lại để tránh trùng đơn!');
           setUIGenerating(false);
         }
         return;
@@ -1854,6 +1855,7 @@
       }
     }
 
+    let lastRenderedVideosSig = '';
     async function loadUserVideos() {
       const token = localStorage.getItem('xenoecom_auth_token');
       if (!token) {
@@ -1864,17 +1866,25 @@
         clearTimeout(userVideosRefreshTimer);
         userVideosRefreshTimer = null;
       }
+      if (document.hidden) {
+        userVideosRefreshTimer = setTimeout(loadUserVideos, 15000);
+        return;
+      }
       try {
         const res = await fetch('/api/user/videos', {
           headers: { 'Authorization': 'Bearer ' + token }
         });
         const data = await res.json();
         if (data.success && Array.isArray(data.videos)) {
-          renderCloudVideos(data.videos);
-          // Nếu vẫn còn video đang render -> tự động cập nhật lại sau 12 giây
+          const sig = data.videos.map(v => `${v.id || v.jobId || v.externalId || ''}:${v.status || ''}:${v.videoUrl || ''}`).join('|');
+          if (sig !== lastRenderedVideosSig) {
+            lastRenderedVideosSig = sig;
+            renderCloudVideos(data.videos);
+          }
+          // Nếu vẫn còn video đang render -> tự động cập nhật lại sau 15 giây (chỉ render lại khi có thay đổi)
           const hasProcessing = data.videos.some(v => v.status === 'processing');
           if (hasProcessing) {
-            userVideosRefreshTimer = setTimeout(loadUserVideos, 12000);
+            userVideosRefreshTimer = setTimeout(loadUserVideos, 15000);
           }
         }
       } catch (e) {
