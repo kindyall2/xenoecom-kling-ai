@@ -422,7 +422,7 @@ class NgoctuMuseClient:
         return data
 
     def get_balance_detail(self):
-        d = self._request("GET", "/v1/me", timeout=20)
+        d = self._request("GET", "/v1/me", timeout=8)
         if not isinstance(d, dict):
             raise RuntimeError("LinhStudio /v1/me không hợp lệ")
         avail = float(d.get("available_vnd") if d.get("available_vnd") is not None else (d.get("balance_vnd") or 0))
@@ -449,7 +449,7 @@ class NgoctuMuseClient:
             payload["aspect_ratio"] = str(aspect_ratio)
         if reference_images:
             payload["images"] = list(reference_images)[:10]
-        raw = self._request("POST", "/v1/videos", payload, timeout=60, idem_key=uuid.uuid4().hex)
+        raw = self._request("POST", "/v1/videos", payload, timeout=25, idem_key=uuid.uuid4().hex)
         tid = str(raw.get("id") or raw.get("task_id") or "").strip() if isinstance(raw, dict) else ""
         return {"jobId": tid, "raw": raw}
 
@@ -2108,13 +2108,18 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
 
                 last_err = "Hệ thống AI đang bận hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                 aimu_failed_this_req = False
+                nt_fails_this_req = 0
                 for k in candidates:
                     k_status = k.get("status") or "active"
                     pool_tag = "10s" if k_status == "active_10s" else "Trả phí"
                     prov = get_muse_provider_name(k["api_key"])
                     is_aimu = is_aimu_key(k["api_key"])
+                    is_nt = is_ngoctu_key(k["api_key"])
                     if aimu_failed_this_req and is_aimu:
-                        # Đã biết Aimu đang sập/lỗi trong chính lượt này -> bỏ qua các key Aimu còn lại, chuyển ngay sang SangTao.ai!
+                        # Đã biết Aimu đang sập/lỗi trong chính lượt này -> bỏ qua các key Aimu còn lại!
+                        continue
+                    if nt_fails_this_req >= 2 and is_nt:
+                        # Đã thử 2 key LinhStudio đều bận/đầy luồng/timeout -> bỏ qua các key còn lại, nhảy thẳng sang Aimu.site!
                         continue
                     unit = "credits"
                     try:
@@ -2196,12 +2201,20 @@ class KlingHandler(http.server.SimpleHTTPRequestHandler):
                                 pass
                             last_err = "Máy chủ Muse 2 (Vip) đang tạm hết suất xử lý. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                             continue
-                        if any(w in low for w in ("agent_queue_full", "429", "quota", "timeout", "500", "502", "503", "504", "403", "bad gateway", "lỗi kết nối", "không hợp lệ", "eof", "ssl", "reset", "timed out")):
+                        if any(w in low for w in ("agent_queue_full", "429", "quota", "timeout", "500", "502", "503", "504", "403", "bad gateway", "lỗi kết nối", "không hợp lệ", "eof", "ssl", "reset", "timed out", "đủ số luồng", "giới hạn")):
                             if is_aimu:
                                 # Aimu đang sập/lỗi -> đánh dấu nghỉ 2 phút & nhảy thẳng sang SangTao.ai!
                                 AIMU_DOWN_UNTIL = time.time() + AIMU_COOLDOWN_SEC
                                 aimu_failed_this_req = True
                                 print(f"[MUSE] Aimu circuit breaker OPEN for {AIMU_COOLDOWN_SEC}s -> failing over to SangTao.ai")
+                            if is_nt:
+                                nt_fails_this_req += 1
+                                if nt_fails_this_req >= 2:
+                                    print(f"[MUSE] LinhStudio hit {nt_fails_this_req} errors/limits this req -> jumping straight to Aimu.site")
+                            last_err = "Hệ thống AI đang quá tải hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
+                            continue
+                        if is_nt:
+                            nt_fails_this_req += 1
                             last_err = "Hệ thống AI đang quá tải hoặc bảo trì tạm thời. Số dư của bạn đã được hoàn lại, vui lòng thử lại sau ít phút!"
                             continue
                         if is_aimu:
