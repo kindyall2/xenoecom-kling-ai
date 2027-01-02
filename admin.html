@@ -894,8 +894,8 @@
       const badge = document.getElementById('annStatusBadge');
       const txt = (data.announcementText || '').trim();
       if (txtEl) txtEl.value = txt;
-      if (btnEl) btnEl.value = data.announcementBtnText || 'Tạo ngay Grok';
-      if (tabEl) tabEl.value = data.announcementBtnTab !== undefined ? data.announcementBtnTab : 'grok';
+      if (btnEl) btnEl.value = data.announcementBtnText || 'Tạo ngay Muse 2';
+      if (tabEl) tabEl.value = data.announcementBtnTab !== undefined ? data.announcementBtnTab : 'muse';
       if (badge) {
         if (txt) {
           badge.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold self-start sm:self-center';
@@ -1345,7 +1345,7 @@
       grid.innerHTML = videos.map(v => `
         <div class="glass-card rounded-xl p-2.5 border border-gray-800 space-y-1.5">
           <div class="aspect-[16/9] bg-black rounded-lg overflow-hidden">
-            <video src="${v.videoUrl}" controls playsinline class="w-full h-full object-contain"></video>
+            <video src="${v.videoUrl}" controls playsinline preload="metadata" class="w-full h-full object-contain"></video>
           </div>
           <div class="flex items-center justify-between text-[11px]">
             <span class="text-blue-400 font-bold truncate">@${v.username}</span>
